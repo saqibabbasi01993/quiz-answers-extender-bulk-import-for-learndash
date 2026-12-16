@@ -4,7 +4,7 @@ Tags: learndash, quiz, explanation, csv import, lms
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.39
+Stable tag: 1.0.40
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,7 +35,7 @@ Quiz Answers Extender & Bulk Import for LearnDash lets you explain *why* each an
 
 Conditional quiz progression turns a group of quizzes into a *quiz chain*. Instead of retaking the same quiz until they pass, students move through the chain: failing a quiz sends them to the next quiz (or topic, or lesson) to study and try again, and passing any quiz of the chain completes the whole group for them. Pass or fail always comes from LearnDash, using each quiz's own passing score.
 
-There are three chain types, one for each way a course can be built. Pick the one that matches where your quizzes are placed. Each type has its own switch in LearnDash LMS > Quiz Answers Extender, and is then switched on per lesson in that lesson's edit screen. The settings page and each lesson box show a "How this chain works" guide (collapsed; click it to open) with the same diagrams as below.
+There are three chain types, one for each way a course can be built. Pick the one that matches where your quizzes are placed. Each type has its own switch in LearnDash LMS > Quiz Answers Extender, and is then switched on per lesson in that lesson's edit screen. The settings page and each lesson box show a "How this chain works" guide with the same diagrams as below.
 
 *1. Lesson quiz chain* (setting: "Use quiz chains in lessons"). Use it when the quizzes are placed directly in the lesson:
 
@@ -296,14 +296,17 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 
 == Changelog ==
 
-= 1.0.39 (December 11, 2026) =
-* Changed: the settings page is tidier. The "How this chain works", "How exam versions work" and "How carry-forward works" guides, every group of messages, each message's colors, and the "Locked quiz chain message" and "Retakes closed message" boxes are now collapsed by default. Click a heading to open it.
-* New: a "Customized" badge on a collapsed message group or colors row when it holds your own text or colors, and small color swatches on each "Colors" heading that follow the pickers.
-* Changed: sections you had open when you click "Save Changes" open again on the page shown after saving.
-* Changed: the "How this chain works" guides in the lesson chain boxes are also collapsed by default.
-* New: textarea settings accept a `collapse` key (summary text) to show the box in a collapsed group.
+= 1.0.40 (December 16, 2026) =
+* Fixed: a carry-forward round saved with more questions than the student still needs (for example 7 questions when 6 correct answers are missing) is trimmed to the questions still needed, and a question already answered correctly is taken out of a saved round and replaced. Checked against LearnDash 5.3.3.2.
+* Fixed: the plugin now changes LearnDash's quiz question list last (priority 9999 instead of 20), so another add-on that also changes the list can no longer replace the student's round.
+* New: the quiz box warns when LearnDash would load the questions without asking the plugin (Quiz Builder off, or LearnDash's quiz questions data upgrade not run) and lists any other code that changes the question list after the plugin.
+* New: the student's profile table shows the size of the current round and how many questions LearnDash last loaded for the student (quiz page or quiz data request).
 
-= 1.0.38 (December 10, 2026) =
+= 1.0.39 (December 16, 2026) =
+* Fixed: a carry-forward round could show more questions than the student needed (for example "Answer the 6 questions below" with 7 questions on the page). LearnDash 5.1.6+ rebuilds a resumed quiz from the quiz's full question list and tops it up to the "Display subset" number; on the quiz page that list now holds only the student's round, so the page shows exactly the round's questions. This also stops a resumed page from bringing back questions of an earlier round.
+* Changed: loading a carry-forward quiz page (or LearnDash's quiz data request) starts the student's next round when none is saved yet. Submitting a quiz never starts one. Quizzes with "Display subset of questions" off are still left alone.
+
+= 1.0.38 =
 * Fixed: carry-forward rounds with fewer questions than the "Display subset" number were graded by LearnDash 5.3.3+ as if the missing questions were unanswered (for example 1 correct out of a 1-question round recorded as 1 out of 5, 20%). LearnDash now grades, scores and records exactly the questions of the round: a perfect round is 100%, LearnDash passes and completes the quiz itself, and its Statistics show only the questions asked.
 * Fixed: the plugin no longer completes a carry-forward quiz itself unless LearnDash passed the round, so no extra "0 out of 0 (m)" entry is added to the student's quizzes.
 * Fixed: an attempt from an old tab in which no question of the current round was answered no longer uses up the round.
@@ -471,8 +474,11 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 
 == Upgrade Notice ==
 
+= 1.0.40 =
+Carry-forward quizzes: saved rounds larger than needed are trimmed, the round can no longer be replaced by another add-on, and new checks show when LearnDash loads questions without the plugin.
+
 = 1.0.39 =
-Settings page cleanup: guides, messages and colors are collapsed by default. No change to students, settings or stored data.
+Fix for carry-forward quizzes: a round now shows exactly the questions the student still needs, also when LearnDash resumes the quiz page.
 
 = 1.0.38 =
 Important fix for carry-forward quizzes on LearnDash 5.3.3+: shorter rounds are now graded on their own questions (a perfect round is 100% and passes). Adds a printable per-student report.

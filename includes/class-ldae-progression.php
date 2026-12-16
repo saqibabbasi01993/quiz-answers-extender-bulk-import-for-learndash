@@ -1732,7 +1732,6 @@ final class LDAE_Progression {
 	/**
 	 * A diagram of the course structure a chain type works with, and what failing and passing
 	 * do, so administrators can pick the chain type that matches their course. Display only.
-	 * Collapsed until clicked (1.0.39).
 	 *
 	 * @param string $type 'lesson', 'topic', 'cross' or 'exam' (exam versions, 1.0.35).
 	 * @return string HTML (every text is escaped here).
@@ -1799,7 +1798,7 @@ final class LDAE_Progression {
 			'fail' => __( 'Fail', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'pass' => __( 'Pass', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
-		$html   = '<details class="ldae-structure ldae-structure--' . esc_attr( $type ) . '">';
+		$html   = '<details class="ldae-structure ldae-structure--' . esc_attr( $type ) . '" open>';
 		$html  .= '<summary class="ldae-structure__summary">' . esc_html__( 'How this chain works', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</summary>';
 		$html  .= '<div class="ldae-structure__body">';
 		$html  .= '<div class="ldae-structure__example"><p class="ldae-structure__intro">' . esc_html( $intro ) . '</p>';
@@ -1870,7 +1869,7 @@ final class LDAE_Progression {
 			__( 'Not supported: versions in different courses (each course has its own exam), a quiz that is part of a lesson, topic or cross-lesson quiz chain (chains take priority, so it is not used as a version). Avoid essay questions: attempts waiting for grading are not counted.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
 
-		$html  = '<details class="ldae-structure ldae-structure--exam">';
+		$html  = '<details class="ldae-structure ldae-structure--exam" open>';
 		$html .= '<summary class="ldae-structure__summary">' . esc_html__( 'How exam versions work', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</summary>';
 		$html .= '<div class="ldae-structure__body">';
 		$html .= '<div class="ldae-structure__example"><p class="ldae-structure__heading">' . esc_html__( 'Supported course structures', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';
@@ -1924,7 +1923,7 @@ final class LDAE_Progression {
 			__( 'Set up each quiz: questions in the quiz are the bank (at least three times the subset number is suggested); Custom Question Ordering > Random Order > "Display subset of questions" on; passing score 100%; "Statistics" on; then tick "Carry correct answers forward" in the quiz\'s box.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			__( 'Correct answers are kept until the student passes. Each round is a normal LearnDash attempt with its own score; the student\'s profile shows the running total and has a Reset. Essay questions are never put in the bank.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
-		$html  = '<details class="ldae-structure ldae-structure--exam">';
+		$html  = '<details class="ldae-structure ldae-structure--exam" open>';
 		$html .= '<summary class="ldae-structure__summary">' . esc_html__( 'How carry-forward works', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</summary>';
 		$html .= '<div class="ldae-structure__body"><div class="ldae-structure__example"><p class="ldae-structure__heading">' . esc_html__( 'Example', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';
 		$html .= self::structure_nodes( $tree ) . '</div>';
@@ -2160,6 +2159,7 @@ final class LDAE_Progression {
 			'exam_attempt_too_early'           => __( 'Ignored: submitted during the waiting period after a failed attempt', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_round_started'              => __( 'Carry-forward quiz: new round of unseen questions chosen', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_round_reused'               => __( 'Carry-forward quiz: new round chosen; every question seen, so questions answered incorrectly before came back', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_round_trimmed'              => __( 'Carry-forward quiz: saved round had more questions than still needed, so it was trimmed', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_round_failed'               => __( 'Carry-forward quiz: round not passed; correct answers carried forward', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_passed'                     => __( 'Carry-forward quiz: all required correct answers reached (passed)', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_attempt_stale'              => __( 'Ignored: carry-forward attempt on an earlier set of questions', 'quiz-answers-extender-bulk-import-for-learndash' ),

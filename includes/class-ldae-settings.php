@@ -331,7 +331,6 @@ final class LDAE_Settings {
 				'default'      => '', // Empty = the built-in message.
 				'placeholder'  => __( 'You have used all {rounds} rounds for this quiz sequence without passing, so its quizzes are locked. Please contact your instructor to unlock it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 				'rows'         => 4,
-				'collapse'     => __( 'Edit message', 'quiz-answers-extender-bulk-import-for-learndash' ), // Collapsed box (1.0.39).
 				'maxlength'    => 1000,
 				'depends_on'   => array( self::PROGRESSION, self::TOPIC_PROGRESSION, self::CROSS_PROGRESSION ),
 				'depends_note' => __( 'Turn on a quiz chain setting above to use this message.', 'quiz-answers-extender-bulk-import-for-learndash' ),
@@ -344,7 +343,6 @@ final class LDAE_Settings {
 				'default'      => '', // Empty = the built-in message.
 				'placeholder'  => __( 'You have already passed this lesson sequence and have no rounds left, so its quizzes can\'t be retaken.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 				'rows'         => 3,
-				'collapse'     => __( 'Edit message', 'quiz-answers-extender-bulk-import-for-learndash' ), // Collapsed box (1.0.39).
 				'maxlength'    => 1000,
 				'depends_on'   => array( self::CROSS_PROGRESSION ),
 				'depends_note' => __( 'Turn on cross-lesson conditional quiz progression to use this message.', 'quiz-answers-extender-bulk-import-for-learndash' ),
@@ -1742,22 +1740,12 @@ final class LDAE_Settings {
 	 * Textarea.
 	 *
 	 * @param string $key   Setting key.
-	 * @param array  $field Definition ('rows', 'maxlength', 'placeholder', optional 'collapse' =
-	 *                      summary text: the box and its description sit in a collapsed group, 1.0.39).
+	 * @param array  $field Definition ('rows', 'maxlength', 'placeholder').
 	 * @param mixed  $value Current value.
 	 */
 	public static function render_textarea( $key, array $field, $value ) {
 		$id          = self::field_id( $key );
 		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
-		$collapse    = isset( $field['collapse'] ) ? (string) $field['collapse'] : '';
-		if ( '' !== $collapse ) {
-			printf( '<details class="ldae-messages" id="%s">', esc_attr( $id . '-group' ) );
-			echo '<summary class="ldae-messages__summary">' . esc_html( $collapse );
-			if ( is_scalar( $value ) && '' !== trim( (string) $value ) ) {
-				echo ' <span class="ldae-badge-custom">' . esc_html__( 'Customized', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
-			}
-			echo '</summary><div class="ldae-messages__body">';
-		}
 		printf(
 			'<textarea class="large-text" id="%1$s" name="%2$s" rows="%3$s"%4$s%5$s%6$s>%7$s</textarea>',
 			esc_attr( $id ),
@@ -1771,13 +1759,10 @@ final class LDAE_Settings {
 		if ( '' !== $description ) {
 			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
 		}
-		if ( '' !== $collapse ) {
-			echo '</div></details>';
-		}
 	}
 
 	/**
-	 * Messages: a collapsible group of textareas, one per message (collapsed until clicked, 1.0.39).
+	 * Messages: a collapsible group of textareas, one per message (opened while any has text).
 	 *
 	 * @param string $key   Setting key.
 	 * @param array  $field Definition ('messages' => key => array( 'label', 'placeholder', 'hint' ), 'summary', 'maxlength').
@@ -1794,13 +1779,8 @@ final class LDAE_Settings {
 		$colors      = is_array( $colors ) ? $colors : array();
 		$has_custom  = $has_custom || ! empty( $colors );
 
-		// Collapsed until clicked (1.0.39); a "Customized" badge shows when any text or colour is stored.
-		printf( '<details class="ldae-messages" id="%s">', esc_attr( $id ) );
-		echo '<summary class="ldae-messages__summary">' . esc_html( isset( $field['summary'] ) ? $field['summary'] : ( isset( $field['label'] ) ? $field['label'] : $key ) );
-		if ( $has_custom ) {
-			echo ' <span class="ldae-badge-custom">' . esc_html__( 'Customized', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
-		}
-		echo '</summary>';
+		printf( '<details class="ldae-messages" id="%1$s"%2$s>', esc_attr( $id ), $has_custom ? ' open' : '' );
+		echo '<summary class="ldae-messages__summary">' . esc_html( isset( $field['summary'] ) ? $field['summary'] : ( isset( $field['label'] ) ? $field['label'] : $key ) ) . '</summary>';
 		echo '<div class="ldae-messages__body">';
 		foreach ( $defs as $message_key => $def ) {
 			$def      = (array) $def;
@@ -1853,35 +1833,13 @@ final class LDAE_Settings {
 			'accent'     => __( 'Accent color (border, icon and button)', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
 
-		$customized = false;
-		foreach ( self::COLOR_PARTS as $part ) {
-			$stored = isset( $current[ $part ] ) ? self::sanitize_color( $current[ $part ] ) : '';
-			if ( '' !== $stored && strtolower( $stored ) !== strtolower( (string) $defaults[ $part ] ) ) {
-				$customized = true;
-			}
-		}
-
-		// Collapsed until clicked (1.0.39).
 		printf(
-			'<details class="ldae-message-colors" id="%1$s" data-ldae-preview-for="%2$s" data-default-text="%3$s" data-default-background="%4$s" data-default-accent="%5$s">',
-			esc_attr( $input_id . '-colors' ),
+			'<div class="ldae-message-colors" data-ldae-preview-for="%1$s" data-default-text="%2$s" data-default-background="%3$s" data-default-accent="%4$s">',
 			esc_attr( $input_id ),
 			esc_attr( $defaults['text'] ),
 			esc_attr( $defaults['background'] ),
 			esc_attr( $defaults['accent'] )
 		);
-		echo '<summary class="ldae-message-colors__summary">';
-		foreach ( self::COLOR_PARTS as $part ) {
-			$swatch = isset( $current[ $part ] ) ? self::sanitize_color( $current[ $part ] ) : '';
-			$swatch = '' !== $swatch ? $swatch : $defaults[ $part ];
-			echo '<span class="ldae-message-colors__swatch" data-ldae-swatch="' . esc_attr( $part ) . '" style="background-color:' . esc_attr( $swatch ) . '" aria-hidden="true"></span>';
-		}
-		echo ' ' . esc_html__( 'Colors', 'quiz-answers-extender-bulk-import-for-learndash' );
-		if ( $customized ) {
-			echo ' <span class="ldae-badge-custom">' . esc_html__( 'Customized', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
-		}
-		echo '</summary>';
-		echo '<div class="ldae-message-colors__body">';
 		echo '<div class="ldae-message-colors__pickers">';
 		foreach ( self::COLOR_PARTS as $part ) {
 			$picker_id = $input_id . '-color-' . $part;
@@ -1902,7 +1860,7 @@ final class LDAE_Settings {
 		echo '</div>';
 		echo '<div class="ldae-message-colors__preview" aria-hidden="true"><span class="ldae-message-colors__preview-text"></span><span class="ldae-message-colors__preview-button">' . esc_html__( 'Button', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span></div>';
 		echo '<p class="description ldae-message-colors__hint">' . esc_html__( 'Preview. Each picker starts on the built-in color; click "Default" to go back to it. Choose colors with enough contrast so the message stays easy to read.', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';
-		echo '</div></details>';
+		echo '</div>';
 	}
 
 	/**

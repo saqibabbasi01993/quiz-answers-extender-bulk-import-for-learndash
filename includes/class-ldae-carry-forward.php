@@ -84,6 +84,16 @@ final class LDAE_Carry_Forward {
 	/** Admin page of the per-student report (1.0.38). */
 	const REPORT_PAGE = 'ldae-carry-report';
 
+	/** Priority of the `learndash_fetch_quiz_questions` filter (1.0.40; 20 before). */
+	const FILTER_PRIORITY = 9999;
+
+	/**
+	 * Quizzes whose served round was recorded in this request (1.0.40).
+	 *
+	 * @var array
+	 */
+	private static $served = array();
+
 	/** Rounds kept in the history per quiz. */
 	const HISTORY_MAX = 30;
 
@@ -112,7 +122,9 @@ final class LDAE_Carry_Forward {
 	 * Register hooks.
 	 */
 	public static function init() {
-		add_filter( 'learndash_fetch_quiz_questions', array( __CLASS__, 'filter_questions' ), 20, 4 );
+		// Late priority (1.0.40): the student's round must be what LearnDash finally uses, even when
+		// another add-on also changes this list.
+		add_filter( 'learndash_fetch_quiz_questions', array( __CLASS__, 'filter_questions' ), self::FILTER_PRIORITY, 4 );
 		add_action( 'learndash_quiz_submitted', array( __CLASS__, 'on_quiz_submitted' ), 20, 2 );
 		add_action( 'template_redirect', array( __CLASS__, 'no_cache' ) );
 		add_filter( 'the_content', array( __CLASS__, 'notices' ), 5 );
@@ -418,7 +430,31 @@ final class LDAE_Carry_Forward {
 		}
 		$current = array_values( array_intersect( self::ids( $state, 'current' ), $bank ) );
 		if ( $current ) {
-			return $current;
+			// A saved round never holds more than the student still needs, nor a question already
+			// answered correctly (1.0.40): a round saved before its previous round was counted, or
+			// by an earlier version, is trimmed to the questions still needed.
+			$healed = array_values( array_diff( $current, self::ids( $state, 'correct' ) ) );
+			$limit  = self::needed( $state, $bank );
+			if ( $limit > 0 && count( $healed ) > $limit ) {
+				$healed = array_slice( $healed, 0, $limit );
+			} elseif ( $healed && $healed !== $current && count( $healed ) < $limit ) {
+				// A question already answered correctly was dropped: top the round up again.
+				$extra  = self::choose( $bank, array_merge( self::ids( $state, 'correct' ), $healed ), array_values( array_diff( self::ids( $state, 'given' ), $healed ) ), $limit - count( $healed ) );
+				$healed = array_merge( $healed, $extra['set'] );
+				if ( $extra['set'] ) {
+					$state['given'] = array_merge( array_values( array_diff( self::ids( $state, 'given' ), $extra['set'] ) ), $extra['set'] );
+				}
+			}
+			if ( $healed && $healed !== $current ) {
+				$state['current'] = $healed;
+				self::save_state( $user_id, $quiz_id, $state );
+				LDAE_Progression::log( $user_id, LDAE_Progression::primary_course( $quiz_id ), $quiz_id, 'carry_round_trimmed', null );
+				return $healed;
+			}
+			if ( $healed ) {
+				return $current;
+			}
+			$state['current'] = array(); // Every saved question already answered correctly: choose again below.
 		}
 		if ( empty( $state['target'] ) ) {
 			$state['target'] = (int) apply_filters( 'ldae_carry_forward_target', max( 1, (int) $ld_target ), $quiz_id, $user_id );
@@ -487,10 +523,24 @@ final class LDAE_Carry_Forward {
 		if ( ! is_array( $questions ) || ! is_user_logged_in() || ! self::enabled() ) {
 			return $questions;
 		}
-		$full = (int) $max <= 0;
+		$full   = (int) $max <= 0;
+		$create = ! $full; // Whether a new round may be chosen in this call.
 		if ( $full ) {
-			// The full list: only in the student's own quiz requests (submit, load), so LearnDash grades the round (1.0.38).
-			if ( ! wp_doing_ajax() || ! in_array( self::request_action(), self::full_list_actions(), true ) ) {
+			$action = self::request_action();
+			if ( wp_doing_ajax() ) {
+				// The full list in the student's own quiz requests (submit, load), so LearnDash grades the round (1.0.38).
+				if ( ! in_array( $action, self::full_list_actions(), true ) ) {
+					return $questions;
+				}
+				// Loading the quiz may start the next round; submitting never does (1.0.39).
+				$create = 'wp_pro_quiz_completed_quiz' !== $action;
+			} elseif ( self::page_request() ) {
+				// The quiz page itself (1.0.39): LearnDash 5.1.6+ rebuilds a resumed attempt from this
+				// full list and tops it up to the "Display subset" number
+				// (WpProQuiz_Helper_QuestionOrder::get_resume_question_set()), which put extra
+				// questions into a shorter round. With the round as the full list, it can't.
+				$create = true;
+			} else {
 				return $questions;
 			}
 		} elseif ( is_admin() && ! wp_doing_ajax() ) {
@@ -501,7 +551,19 @@ final class LDAE_Carry_Forward {
 		if ( ! $quiz_id || ! self::applies( $quiz_id, $user_id ) ) {
 			return $questions;
 		}
-		$set = $full ? self::current_round( $user_id, $quiz_id ) : self::round( $user_id, $quiz_id, (int) $max );
+		if ( $create ) {
+			$ld_target = (int) $max;
+			if ( $full ) {
+				$ld = self::ld_settings( $quiz_id );
+				if ( false === $ld['subset'] || $ld['target'] <= 0 ) {
+					return $questions; // "Display subset" off: carry-forward doesn't run (as before).
+				}
+				$ld_target = (int) $ld['target'];
+			}
+			$set = self::round( $user_id, $quiz_id, $ld_target );
+		} else {
+			$set = self::current_round( $user_id, $quiz_id );
+		}
 		if ( ! $set ) {
 			return $questions;
 		}
@@ -525,7 +587,93 @@ final class LDAE_Carry_Forward {
 				$out[] = $model;
 			}
 		}
+		if ( $out ) {
+			self::record_served( $user_id, $quiz_id, count( $out ) );
+		}
 		return $out ? $out : $questions;
+	}
+
+	/**
+	 * Remember, once per request, that LearnDash loaded the student's round and how many
+	 * questions it got (1.0.40). Shown in the profile table, so an administrator can see whether
+	 * LearnDash really asked the plugin for the questions.
+	 *
+	 * @param int $user_id Student.
+	 * @param int $quiz_id Quiz post.
+	 * @param int $count   Questions returned.
+	 */
+	private static function record_served( $user_id, $quiz_id, $count ) {
+		$where = wp_doing_ajax() ? self::request_action() : 'page';
+		$key   = $quiz_id . '|' . $where;
+		if ( isset( self::$served[ $key ] ) ) {
+			return;
+		}
+		self::$served[ $key ] = true;
+		$state                = self::state( $user_id, $quiz_id );
+		$state['served']      = array(
+			'count' => (int) $count,
+			'where' => $where,
+			'time'  => time(),
+		);
+		self::save_state( $user_id, $quiz_id, $state );
+	}
+
+	/**
+	 * Why LearnDash may not ask the plugin for a quiz's questions (1.0.40): LearnDash only runs
+	 * `learndash_fetch_quiz_questions` when the Quiz Builder is on and its question data upgrade
+	 * is done; otherwise it reads the questions straight from its table. Also lists other code
+	 * that changes the list after the plugin.
+	 *
+	 * @return string[] Warnings for administrators (empty = none).
+	 */
+	public static function ld_warnings() {
+		$lines = array();
+		if ( class_exists( 'LearnDash_Settings_Section' ) && 'yes' !== LearnDash_Settings_Section::get_section_setting( 'LearnDash_Settings_Quizzes_Builder', 'enabled' ) ) {
+			$lines[] = __( 'The LearnDash Quiz Builder is turned off (LearnDash LMS > Settings > Quizzes > Quiz Builder). LearnDash then loads quiz questions without asking the plugin, so students get LearnDash\'s normal random subset instead of their round. Turn the Quiz Builder on.', 'quiz-answers-extender-bulk-import-for-learndash' );
+		} elseif ( function_exists( 'learndash_is_data_upgrade_quiz_questions_updated' ) && true !== learndash_is_data_upgrade_quiz_questions_updated() ) {
+			$lines[] = __( 'LearnDash\'s quiz questions data upgrade has not been run (LearnDash LMS > Settings > Data Upgrades). Until it is, LearnDash loads quiz questions without asking the plugin, so students get LearnDash\'s normal random subset instead of their round.', 'quiz-answers-extender-bulk-import-for-learndash' );
+		}
+		$others = self::later_filters();
+		if ( $others ) {
+			$lines[] = sprintf(
+				/* translators: %s: list of callbacks */
+				__( 'Other code changes LearnDash\'s quiz question list after this plugin and may replace the student\'s round: %s.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				implode( ', ', $others )
+			);
+		}
+		return $lines;
+	}
+
+	/**
+	 * Callbacks on `learndash_fetch_quiz_questions` that run after the plugin's (1.0.40).
+	 *
+	 * @return string[]
+	 */
+	private static function later_filters() {
+		global $wp_filter;
+		$out = array();
+		if ( empty( $wp_filter['learndash_fetch_quiz_questions'] ) || ! is_object( $wp_filter['learndash_fetch_quiz_questions'] ) ) {
+			return $out;
+		}
+		foreach ( (array) $wp_filter['learndash_fetch_quiz_questions']->callbacks as $priority => $callbacks ) {
+			if ( (int) $priority < self::FILTER_PRIORITY ) {
+				continue;
+			}
+			foreach ( (array) $callbacks as $callback ) {
+				$fn = isset( $callback['function'] ) ? $callback['function'] : null;
+				if ( is_array( $fn ) && isset( $fn[0], $fn[1] ) ) {
+					$name = ( is_object( $fn[0] ) ? get_class( $fn[0] ) : (string) $fn[0] ) . '::' . $fn[1];
+				} elseif ( is_string( $fn ) ) {
+					$name = $fn;
+				} else {
+					$name = __( 'an anonymous function', 'quiz-answers-extender-bulk-import-for-learndash' );
+				}
+				if ( __CLASS__ . '::filter_questions' !== $name ) {
+					$out[] = $name . ' (' . (int) $priority . ')';
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -540,6 +688,19 @@ final class LDAE_Carry_Forward {
 			return array();
 		}
 		return array_values( array_intersect( self::ids( self::state( $user_id, $quiz_id ), 'current' ), self::bank( $quiz_id ) ) );
+	}
+
+	/**
+	 * Whether this is a front-end page request in which LearnDash may render a quiz (1.0.39): not
+	 * admin, AJAX, REST, cron or a feed.
+	 *
+	 * @return bool
+	 */
+	private static function page_request() {
+		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return false;
+		}
+		return ! ( did_action( 'parse_query' ) && is_feed() );
 	}
 
 	/**
@@ -1085,6 +1246,7 @@ final class LDAE_Carry_Forward {
 		} elseif ( 'exam' === $conflict ) {
 			$lines[] = __( 'This quiz is an exam version, so carry-forward is not used for it.', 'quiz-answers-extender-bulk-import-for-learndash' );
 		}
+		$lines = array_merge( $lines, self::ld_warnings() );
 		foreach ( $lines as $line ) {
 			echo '<p class="ldae-field__note">' . esc_html( $line ) . '</p>';
 		}
@@ -1154,6 +1316,27 @@ final class LDAE_Carry_Forward {
 					count( $bank )
 				),
 			);
+			$current = array_intersect( self::ids( $state, 'current' ), $bank );
+			if ( $current && empty( $state['passed'] ) ) {
+				$lines[] = sprintf(
+					/* translators: 1: questions in the current round, 2: correct answers still needed */
+					__( 'Current round: %1$d questions (%2$d correct answers still needed)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					count( $current ),
+					self::needed( $state, $bank )
+				);
+			}
+			if ( ! empty( $state['served'] ) && is_array( $state['served'] ) ) {
+				$served  = $state['served'];
+				$lines[] = sprintf(
+					/* translators: 1: number of questions, 2: request, 3: date and time */
+					__( 'Last loaded by LearnDash: %1$d questions (%2$s, %3$s)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					isset( $served['count'] ) ? (int) $served['count'] : 0,
+					'page' === ( isset( $served['where'] ) ? $served['where'] : '' ) ? __( 'quiz page', 'quiz-answers-extender-bulk-import-for-learndash' ) : __( 'quiz data request', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					isset( $served['time'] ) ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $served['time'] ) : ''
+				);
+			} elseif ( empty( $state['passed'] ) ) {
+				$lines[] = __( 'LearnDash has not loaded this student\'s round through the plugin yet (since 1.0.40).', 'quiz-answers-extender-bulk-import-for-learndash' );
+			}
 			foreach ( isset( $state['history'] ) ? (array) $state['history'] : array() as $entry ) {
 				$lines[] = sprintf(
 					/* translators: 1: round number, 2: correct, 3: questions, 4: total correct so far */

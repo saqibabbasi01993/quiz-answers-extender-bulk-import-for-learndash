@@ -75,6 +75,15 @@ final class LDAE_Settings {
 	/** Setting: maximum rounds of a cross-lesson quiz chain (0 = unlimited). */
 	const CROSS_MAX_CYCLES = 'cross_chain_max_cycles';
 
+	/** Setting: custom pass / fail messages of lesson quiz chains (array; '' entries = default message). */
+	const LESSON_MESSAGES = 'lesson_chain_messages';
+
+	/** Setting: custom pass / fail messages of topic quiz chains (array; '' entries = default message). */
+	const TOPIC_MESSAGES = 'topic_chain_messages';
+
+	/** Setting: custom pass / fail messages of cross-lesson quiz chains (array; '' entries = default message). */
+	const CROSS_MESSAGES = 'cross_chain_messages';
+
 	/** Setting: custom message shown to students when a quiz chain locks ('' = default message). */
 	const LOCKED_MESSAGE = 'chain_locked_message';
 
@@ -229,6 +238,7 @@ final class LDAE_Settings {
 				'depends_on'   => array( self::PROGRESSION ),
 				'depends_note' => __( 'Turn on the setting above to use this limit.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
+			self::LESSON_MESSAGES   => self::chain_messages_field( 'lesson', self::PROGRESSION ),
 			self::TOPIC_PROGRESSION => array(
 				'section'     => 'progression',
 				'type'        => 'toggle',
@@ -248,6 +258,7 @@ final class LDAE_Settings {
 				'depends_on'   => array( self::TOPIC_PROGRESSION ),
 				'depends_note' => __( 'Turn on the setting above to use this limit.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
+			self::TOPIC_MESSAGES    => self::chain_messages_field( 'topic', self::TOPIC_PROGRESSION ),
 			self::CROSS_PROGRESSION => array(
 				'section'     => 'progression',
 				'type'        => 'toggle',
@@ -267,6 +278,7 @@ final class LDAE_Settings {
 				'depends_on'   => array( self::CROSS_PROGRESSION ),
 				'depends_note' => __( 'Turn on the setting above to use this limit.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
+			self::CROSS_MESSAGES    => self::chain_messages_field( 'cross', self::CROSS_PROGRESSION ),
 			self::LOCKED_MESSAGE    => array(
 				'section'      => 'progression',
 				'type'         => 'textarea',
@@ -330,8 +342,178 @@ final class LDAE_Settings {
 				'sanitize' => array( __CLASS__, 'sanitize_textarea' ),
 				'render'   => array( __CLASS__, 'render_textarea' ),
 			),
+			'messages' => array(
+				'sanitize'  => array( __CLASS__, 'sanitize_messages' ),
+				'render'    => array( __CLASS__, 'render_messages' ),
+				'label_for' => false,
+			),
 		);
 		return (array) apply_filters( 'ldae_settings_field_types', $types );
+	}
+
+	/**
+	 * Definition of a chain type's "pass and fail messages" setting (field type 'messages').
+	 *
+	 * Each entry is one results-screen message. The placeholder shows the built-in message (with
+	 * its placeholders), which is used while the box is empty. Read the stored messages with
+	 * LDAE_Progression::chain_message().
+	 *
+	 * @param string $type       'lesson', 'topic' or 'cross'.
+	 * @param string $depends_on Toggle key of the chain type.
+	 * @return array
+	 */
+	private static function chain_messages_field( $type, $depends_on ) {
+		$hint_pass = __( 'Placeholders: {quiz} (the quiz just taken), {lesson} (its lesson).', 'quiz-answers-extender-bulk-import-for-learndash' );
+		$hint_next = __( 'Placeholders: {quiz} (the quiz just taken), {next} (where the student goes next), {lesson} (the quiz\'s lesson).', 'quiz-answers-extender-bulk-import-for-learndash' );
+		$hint_last = __( 'Placeholders: {quiz}, {next} (where the new round starts), {lesson}, {rounds_left} ("You have 2 rounds left.", empty without a round limit). Without {rounds_left}, that sentence is added at the end when a round limit is set.', 'quiz-answers-extender-bulk-import-for-learndash' );
+
+		// Built-in messages, shown greyed out in the empty boxes. Keep {quiz}, {next}, {lesson} untranslated.
+		switch ( $type ) {
+			case 'topic':
+				$label   = __( 'Topic quiz chain messages', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$pass    = __( 'You passed! The remaining topics and quizzes of this lesson have been completed for you, and the lesson is complete.', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$partial = __( 'You passed, and the topics and topic quizzes of this lesson have been completed for you. Finish the rest of the lesson to continue.', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$next    = __( 'You didn\'t pass this quiz. Continue with the topic "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$last    = __( 'You didn\'t pass this quiz. A new round starts with the topic "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$step    = __( 'Fail message (not the last topic: moves to the next topic)', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$restart = __( 'Fail message (last topic: a new round starts with the first topic)', 'quiz-answers-extender-bulk-import-for-learndash' );
+				break;
+			case 'cross':
+				$label   = __( 'Cross-lesson quiz chain messages', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$pass    = __( 'You passed! The remaining lessons, topics and quizzes of this sequence have been completed for you.', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$partial = __( 'You passed, and the lessons of this sequence have been completed for you as far as possible. Finish the remaining steps to continue.', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$next    = __( 'You didn\'t pass this quiz. Continue with the lesson "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$last    = __( 'You didn\'t pass this quiz. A new round starts with the lesson "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$step    = __( 'Fail message (not the last lesson: moves to the next lesson)', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$restart = __( 'Fail message (last lesson: a new round starts with the first lesson)', 'quiz-answers-extender-bulk-import-for-learndash' );
+				break;
+			default:
+				$label   = __( 'Lesson quiz chain messages', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$pass    = __( 'You passed! This lesson is complete.', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$partial = __( 'You passed, and the other quizzes in this lesson have been completed for you. Finish the rest of the lesson to continue.', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$next    = __( 'You didn\'t pass this quiz. Continue to "{next}". You can\'t return to this quiz in this round.', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$last    = __( 'You didn\'t pass this quiz. Review the lesson, then start again with "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$step    = __( 'Fail message (not the last quiz: moves to the next quiz)', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$restart = __( 'Fail message (last quiz: back to the lesson for a new round)', 'quiz-answers-extender-bulk-import-for-learndash' );
+		}
+
+		return array(
+			'section'      => 'progression',
+			'type'         => 'messages',
+			'label'        => $label,
+			'description'  => __( 'The messages students see on the quiz results screen after passing or failing a quiz of this chain type, and the notices shown at the top of lesson, topic and quiz pages of the chain. Plain text; line breaks are kept. Leave a box empty to show the default message (shown greyed out in the box). Buttons and links are not changed.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'summary'      => __( 'Edit pass and fail messages and page notices', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'default'      => array(),
+			'maxlength'    => 1000,
+			'messages'     => array(
+				'pass'         => array(
+					'heading'     => __( 'Quiz results screen', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'label'       => __( 'Pass message', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => $pass,
+					'hint'        => $hint_pass,
+				),
+				'pass_partial' => array(
+					'label'       => __( 'Pass message (the lesson still has unfinished steps, e.g. an assignment)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => $partial,
+					'hint'        => $hint_pass,
+				),
+				'fail_next'    => array(
+					'label'       => $step,
+					'placeholder' => $next,
+					'hint'        => $hint_next,
+				),
+				'fail_last'    => array(
+					'label'       => $restart,
+					'placeholder' => $last,
+					'hint'        => $hint_last,
+				),
+			) + self::chain_notice_messages( $type ),
+			'depends_on'   => array( $depends_on ),
+			'depends_note' => __( 'Turn on the setting above to use these messages.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+	}
+
+	/**
+	 * Page notices of a chain type (1.0.28): the notices shown at the top of a lesson, topic or
+	 * quiz page after a fail, while a round is running, and on a quiz completed by passing another
+	 * one. Part of the chain type's 'messages' setting; read with LDAE_Progression::chain_message().
+	 *
+	 * @param string $type 'lesson', 'topic' or 'cross'.
+	 * @return array<string,array>
+	 */
+	private static function chain_notice_messages( $type ) {
+		$heading = __( 'Notices on lesson, topic and quiz pages', 'quiz-answers-extender-bulk-import-for-learndash' );
+		$skipped = array(
+			'label'       => __( 'Notice on a quiz completed by passing another quiz of the chain', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'placeholder' => __( 'You have already completed this quiz by passing "{passed}". You don\'t need to take it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'hint'        => __( 'Placeholders: {passed} (the quiz the student passed), {quiz} (this quiz), {lesson}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+
+		// Keep {quiz}, {next}, {topic}, {lesson} and {passed} untranslated.
+		switch ( $type ) {
+			case 'topic':
+				$notices = array(
+					'notice_next'  => array(
+						'label'       => __( 'Notice on the next topic after a fail', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'You didn\'t pass "{quiz}". Study this topic, then take "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => __( 'Placeholders: {quiz} (the quiz that was failed), {topic} (this topic), {next} (this topic\'s quiz), {lesson}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+					'notice_retry' => array(
+						'label'       => __( 'Notice on the first topic when a new round starts', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'You didn\'t pass "{quiz}". A new round starts here: study this topic again, then take "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => __( 'Placeholders: {quiz} (the quiz that was failed), {topic} (this topic), {next} (this topic\'s quiz), {lesson}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+					'notice_order' => array(
+						'label'       => __( 'Notice on the current topic when the student tries to open another topic quiz', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'This is your current topic in this lesson. Take "{next}" to continue; the other topic quizzes are locked until you finish it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => __( 'Placeholders: {topic} (this topic), {next} (this topic\'s quiz), {lesson}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+				);
+				break;
+			case 'cross':
+				$hint    = __( 'Placeholders: {lesson} (this lesson), {topic} (the topic holding its quiz; empty when the quiz is placed directly in the lesson), {next} (the quiz to take).', 'quiz-answers-extender-bulk-import-for-learndash' );
+				$notices = array(
+					'notice_next'    => array(
+						'label'       => __( 'Notice on the next lesson after a fail', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'You didn\'t pass "{quiz}". Continue with this lesson: study "{topic}", then take "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => __( 'Placeholders: {quiz} (the quiz that was failed), {lesson} (this lesson), {topic} (the topic holding its quiz; empty when the quiz is placed directly in the lesson), {next} (the quiz to take).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+					'notice_retry'   => array(
+						'label'       => __( 'Notice on the first lesson when a new round starts', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'You didn\'t pass "{quiz}". A new round starts here: study "{topic}", then take "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => __( 'Placeholders: {quiz} (the quiz that was failed), {lesson} (this lesson), {topic} (the topic holding its quiz; empty when the quiz is placed directly in the lesson), {next} (the quiz to take).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+					'notice_order'   => array(
+						'label'       => __( 'Notice on the current lesson when the student tries to open another quiz of the chain', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'This is your current lesson. Take "{next}" to continue; the quizzes of the other lessons in this sequence are locked until you finish it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => $hint,
+					),
+					'notice_blocked' => array(
+						'label'       => __( 'Notice on the current lesson when the student tries to open a lesson after the chain', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'You need to pass a quiz of this lesson sequence before you can go further. Your current lesson is this one: study "{topic}", then take "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => $hint,
+					),
+				);
+				break;
+			default:
+				$notices = array(
+					'notice_retry' => array(
+						'label'       => __( 'Notice on the lesson after failing the last quiz', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'You didn\'t pass "{quiz}". Review this lesson, then start again with "{next}".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => __( 'Placeholders: {quiz} (the last quiz, which was failed), {next} (the first quiz), {lesson}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+					'notice_order' => array(
+						'label'       => __( 'Notice on the current quiz when the student tries to open another quiz of the chain', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'placeholder' => __( 'This is your current quiz in this lesson. The other quizzes are locked until you finish it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'hint'        => __( 'Placeholders: {quiz} (this quiz), {lesson}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+				);
+		}
+		$notices['notice_skipped'] = $skipped;
+
+		$first                         = key( $notices );
+		$notices[ $first ]['heading'] = $heading;
+		return $notices;
 	}
 
 	// Reading.
@@ -815,6 +997,25 @@ final class LDAE_Settings {
 		return $value;
 	}
 
+	/**
+	 * Messages: one plain-text message per entry of the field's 'messages' (each cleaned like a
+	 * textarea). Unknown entries are dropped; missing ones become '' (= the default message).
+	 *
+	 * @param mixed $value Raw value.
+	 * @param array $field Definition ('messages', 'maxlength').
+	 * @return array<string,string>
+	 */
+	public static function sanitize_messages( $value, array $field = array() ) {
+		$value = is_array( $value ) ? $value : array();
+		$defs  = isset( $field['messages'] ) ? (array) $field['messages'] : array();
+		$args  = array( 'maxlength' => isset( $field['maxlength'] ) ? (int) $field['maxlength'] : 1000 );
+		$clean = array();
+		foreach ( array_keys( $defs ) as $message_key ) {
+			$clean[ (string) $message_key ] = self::sanitize_textarea( isset( $value[ $message_key ] ) ? $value[ $message_key ] : '', $args );
+		}
+		return $clean;
+	}
+
 	// Screen.
 
 	/**
@@ -1076,6 +1277,52 @@ final class LDAE_Settings {
 		);
 		if ( '' !== $description ) {
 			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
+		}
+	}
+
+	/**
+	 * Messages: a collapsible group of textareas, one per message (opened while any has text).
+	 *
+	 * @param string $key   Setting key.
+	 * @param array  $field Definition ('messages' => key => array( 'label', 'placeholder', 'hint' ), 'summary', 'maxlength').
+	 * @param mixed  $value Current value (message key => text).
+	 */
+	public static function render_messages( $key, array $field, $value ) {
+		$id          = self::field_id( $key );
+		$value       = is_array( $value ) ? $value : array();
+		$defs        = isset( $field['messages'] ) ? (array) $field['messages'] : array();
+		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
+		$has_custom  = '' !== trim( implode( '', array_map( 'strval', array_filter( $value, 'is_scalar' ) ) ) );
+
+		printf( '<details class="ldae-messages" id="%1$s"%2$s>', esc_attr( $id ), $has_custom ? ' open' : '' );
+		echo '<summary class="ldae-messages__summary">' . esc_html( isset( $field['summary'] ) ? $field['summary'] : ( isset( $field['label'] ) ? $field['label'] : $key ) ) . '</summary>';
+		echo '<div class="ldae-messages__body">';
+		foreach ( $defs as $message_key => $def ) {
+			$def      = (array) $def;
+			$input_id = $id . '-' . sanitize_html_class( str_replace( '_', '-', (string) $message_key ) );
+			$text     = isset( $value[ $message_key ] ) && is_scalar( $value[ $message_key ] ) ? (string) $value[ $message_key ] : '';
+			if ( ! empty( $def['heading'] ) ) {
+				echo '<h4 class="ldae-messages__heading">' . esc_html( $def['heading'] ) . '</h4>';
+			}
+			echo '<div class="ldae-messages__item">';
+			echo '<label class="ldae-messages__label" for="' . esc_attr( $input_id ) . '">' . esc_html( isset( $def['label'] ) ? $def['label'] : $message_key ) . '</label>';
+			printf(
+				'<textarea class="large-text" id="%1$s" name="%2$s" rows="3"%3$s%4$s%5$s>%6$s</textarea>',
+				esc_attr( $input_id ),
+				esc_attr( self::OPTION . '[' . $key . '][' . $message_key . ']' ),
+				! empty( $field['maxlength'] ) ? ' maxlength="' . (int) $field['maxlength'] . '"' : '',
+				! empty( $def['placeholder'] ) ? ' placeholder="' . esc_attr( (string) $def['placeholder'] ) . '"' : '',
+				! empty( $def['hint'] ) ? ' aria-describedby="' . esc_attr( $input_id . '-hint' ) . '"' : '',
+				esc_textarea( $text )
+			);
+			if ( ! empty( $def['hint'] ) ) {
+				echo '<p class="description ldae-messages__hint" id="' . esc_attr( $input_id . '-hint' ) . '">' . esc_html( $def['hint'] ) . '</p>';
+			}
+			echo '</div>';
+		}
+		echo '</div></details>';
+		if ( '' !== $description ) {
+			printf( '<p class="description">%s</p>', esc_html( $description ) );
 		}
 	}
 

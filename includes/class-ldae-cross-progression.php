@@ -993,9 +993,16 @@ final class LDAE_Cross_Progression {
 				: sprintf( __( 'study this lesson, then take "%s"', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $quiz ) );
 			$last   = isset( $state['last'] ) ? (array) $state['last'] : array();
 			$failed = ! empty( $last['quiz'] ) ? get_the_title( (int) $last['quiz'] ) : '';
+			$vars   = array(
+				'quiz'   => $failed,
+				'next'   => get_the_title( $quiz ),
+				'topic'  => $topic ? get_the_title( $topic ) : '',
+				'lesson' => get_the_title( $post_id ),
+			);
 			if ( isset( $_GET['ldae_xblocked'] ) ) {
 				/* translators: %s: what to do in this lesson */
 				$message = sprintf( __( 'You need to pass a quiz of this lesson sequence before you can go further. Your current lesson is this one: %s.', 'quiz-answers-extender-bulk-import-for-learndash' ), $study );
+				$message = LDAE_Progression::chain_message( 'cross', 'notice_blocked', $message, array( 'quiz' => '' ) + $vars );
 				return LDAE_Progression::notice_html( $message, $button, $url, 'locked' ) . $content;
 			}
 			if ( isset( $_GET['ldae_xnext'] ) && '' !== $failed ) {
@@ -1005,6 +1012,7 @@ final class LDAE_Cross_Progression {
 					$failed,
 					$study
 				);
+				$message = LDAE_Progression::chain_message( 'cross', 'notice_next', $message, $vars );
 				return LDAE_Progression::notice_html( $message, $button, $url, 'info' ) . $content;
 			}
 			if ( isset( $_GET['ldae_xretry'] ) ) {
@@ -1017,11 +1025,13 @@ final class LDAE_Cross_Progression {
 					/* translators: %s: failed quiz title */
 					$message = sprintf( __( 'You didn\'t pass "%s".', 'quiz-answers-extender-bulk-import-for-learndash' ), $failed ) . ' ' . $message;
 				}
+				$message = LDAE_Progression::chain_message( 'cross', 'notice_retry', $message, $vars );
 				return LDAE_Progression::notice_html( $message, $button, $url, 'retry' ) . $content;
 			}
 			if ( isset( $_GET['ldae_xorder'] ) ) {
 				/* translators: %s: quiz title */
 				$message = sprintf( __( 'This is your current lesson. Take "%s" to continue; the quizzes of the other lessons in this sequence are locked until you finish it.', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $quiz ) );
+				$message = LDAE_Progression::chain_message( 'cross', 'notice_order', $message, array( 'quiz' => '' ) + $vars );
 				return LDAE_Progression::notice_html( $message, $button, $url, 'info' ) . $content;
 			}
 		}
@@ -1030,11 +1040,7 @@ final class LDAE_Cross_Progression {
 		if ( 'sfwd-quiz' === $type && ! empty( $state['passed'] ) && null === $current ) {
 			$skipped = isset( $state['skipped'] ) ? array_map( 'intval', (array) $state['skipped'] ) : array();
 			if ( in_array( (int) $post_id, $skipped, true ) && LDAE_Progression::quiz_complete( $user_id, $post_id, $course ) ) {
-				$message = sprintf(
-					/* translators: %s: title of the quiz the student passed */
-					__( 'You have already completed this quiz by passing "%s". You don\'t need to take it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
-					get_the_title( isset( $state['passed_quiz'] ) ? (int) $state['passed_quiz'] : 0 )
-				);
+				$message = LDAE_Progression::skipped_message( 'cross', $state, $post_id, $ctx['step_lesson'] );
 				return LDAE_Progression::notice_html( $message, __( 'Continue', 'quiz-answers-extender-bulk-import-for-learndash' ), self::after_chain_url( $user_id, $ctx ), 'skip' ) . $content;
 			}
 		}
@@ -1121,6 +1127,11 @@ final class LDAE_Cross_Progression {
 		$outcome   = isset( $last['outcome'] ) ? (string) $last['outcome'] : '';
 		$next      = ! empty( $last['next'] ) ? (int) $last['next'] : 0;
 		$countdown = (int) apply_filters( 'ldae_cross_progression_countdown', 0, $quiz_id, $course, $outcome );
+		$vars      = array(
+			'quiz'   => get_the_title( $quiz_id ),
+			'lesson' => get_the_title( ! empty( $ctx['step_lesson'] ) ? $ctx['step_lesson'] : $ctx['lesson'] ),
+			'next'   => $next ? get_the_title( $next ) : '',
+		);
 
 		switch ( $outcome ) {
 			case 'exhausted':
@@ -1151,14 +1162,14 @@ final class LDAE_Cross_Progression {
 				$url    = self::after_chain_url( $user_id, $ctx );
 				$done   = 'lesson_done' === $outcome;
 				$closed = LDAE_Progression::passed_retakes_locked( $state, 'cross', $course, $ctx['first'] );
+				$passed = $done
+					? LDAE_Progression::chain_message( 'cross', 'pass', __( 'You passed! The remaining lessons, topics and quizzes of this sequence have been completed for you.', 'quiz-answers-extender-bulk-import-for-learndash' ), $vars )
+					: LDAE_Progression::chain_message( 'cross', 'pass_partial', __( 'You passed, and the lessons of this sequence have been completed for you as far as possible. Finish the remaining steps to continue.', 'quiz-answers-extender-bulk-import-for-learndash' ), $vars );
 				if ( $closed ) {
 					// No rounds left after this pass: the chain's quizzes can't be retaken.
 					return array(
 						'action'       => $done ? 'lesson' : 'skip',
-						'message'      => ( $done
-							? __( 'You passed! The remaining lessons, topics and quizzes of this sequence have been completed for you.', 'quiz-answers-extender-bulk-import-for-learndash' )
-							: __( 'You passed, and the lessons of this sequence have been completed for you as far as possible. Finish the remaining steps to continue.', 'quiz-answers-extender-bulk-import-for-learndash' ) )
-							. ' ' . __( 'The quizzes of this sequence are now closed for retakes.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'message'      => $passed . ' ' . __( 'The quizzes of this sequence are now closed for retakes.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 						'label'        => $done ? __( 'Continue to the next lesson', 'quiz-answers-extender-bulk-import-for-learndash' ) : __( 'Continue', 'quiz-answers-extender-bulk-import-for-learndash' ),
 						'url'          => $url,
 						'continue_url' => $url,
@@ -1168,9 +1179,7 @@ final class LDAE_Cross_Progression {
 				}
 				return array(
 					'action'       => $done ? 'lesson' : 'skip',
-					'message'      => $done
-						? __( 'You passed! The remaining lessons, topics and quizzes of this sequence have been completed for you.', 'quiz-answers-extender-bulk-import-for-learndash' )
-						: __( 'You passed, and the lessons of this sequence have been completed for you as far as possible. Finish the remaining steps to continue.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'message'      => $passed,
 					'label'        => $done ? __( 'Continue to the next lesson', 'quiz-answers-extender-bulk-import-for-learndash' ) : __( 'Continue', 'quiz-answers-extender-bulk-import-for-learndash' ),
 					'url'          => $url,
 					'continue_url' => $url,
@@ -1180,8 +1189,13 @@ final class LDAE_Cross_Progression {
 				$url = $next ? add_query_arg( 'ldae_xnext', 1, LDAE_Progression::step_url( $next, $course ) ) : '';
 				return array(
 					'action'       => 'next',
-					/* translators: %s: next lesson title */
-					'message'      => sprintf( __( 'You didn\'t pass this quiz. Continue with the lesson "%s".', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $next ) ),
+					'message'      => LDAE_Progression::chain_message(
+						'cross',
+						'fail_next',
+						/* translators: %s: next lesson title */
+						sprintf( __( 'You didn\'t pass this quiz. Continue with the lesson "%s".', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $next ) ),
+						$vars
+					),
 					/* translators: %s: next lesson title */
 					'label'        => sprintf( __( 'Continue to "%s"', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $next ) ),
 					'url'          => $url,
@@ -1192,8 +1206,14 @@ final class LDAE_Cross_Progression {
 				$url = $next ? add_query_arg( 'ldae_xretry', 1, LDAE_Progression::step_url( $next, $course ) ) : '';
 				return array(
 					'action'       => 'retry',
-					/* translators: %s: first lesson title */
-					'message'      => sprintf( __( 'You didn\'t pass this quiz. A new round starts with the lesson "%s".', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $next ) ) . LDAE_Progression::rounds_left_text( $state, 'cross', $course, $ctx['first'] ),
+					'message'      => LDAE_Progression::chain_message(
+						'cross',
+						'fail_last',
+						/* translators: %s: first lesson title */
+						sprintf( __( 'You didn\'t pass this quiz. A new round starts with the lesson "%s".', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $next ) ),
+						$vars,
+						LDAE_Progression::rounds_left_text( $state, 'cross', $course, $ctx['first'] )
+					),
 					/* translators: %s: first lesson title */
 					'label'        => sprintf( __( 'Go to "%s"', 'quiz-answers-extender-bulk-import-for-learndash' ), get_the_title( $next ) ),
 					'url'          => $url,

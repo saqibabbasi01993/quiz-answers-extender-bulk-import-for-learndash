@@ -4,7 +4,7 @@ Tags: learndash, quiz, explanation, csv import, lms
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.26
+Stable tag: 1.0.28
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -80,7 +80,7 @@ Each lesson uses one chain type only: a lesson with a lesson or topic quiz chain
 * When a student fails the last quiz of their final round, the chain locks: its quizzes can't be taken until an administrator unlocks it.
 * In cross-lesson chains, passing also uses a round. After passing, the chain's quizzes can be retaken only while rounds are left, and each retake uses one. With 1 round, the quizzes close for retakes as soon as the chain is passed.
 
-*Messages.* The message shown when a chain locks ("Locked quiz chain message") and the message shown when a passed chain has no rounds left ("Retakes closed message") can be changed in the settings. Leave them empty to use the built-in messages.
+*Messages.* The pass and fail messages on the quiz results screen can be changed for each chain type ("Lesson quiz chain messages", "Topic quiz chain messages" and "Cross-lesson quiz chain messages"), with the placeholders {quiz}, {next}, {lesson} and {rounds_left}, and so can the notices shown at the top of lesson, topic and quiz pages of the chain (after a fail, when a new round starts, on the student's current step, and on quizzes completed by passing another one). The message shown when a chain locks ("Locked quiz chain message") and the message shown when a passed chain has no rounds left ("Retakes closed message") can be changed in the settings. Leave them empty to use the built-in messages.
 
 *For administrators.* A student's profile shows "Quiz chain activity": the state of each chain and what happened on every attempt. To unlock a chain, choose an option in its "Reset" dropdown and update the profile:
 
@@ -227,6 +227,7 @@ Yes, with these filters:
 * `ldae_quiz_settings` - override the effective settings of a quiz in code.
 * `ldae_progression_countdown` - seconds before the results screen moves to the next step (default 10; 0 turns the automatic move off).
 * `ldae_progression_force_lesson_completion` - return false to only complete chain lessons (and topics of topic chains) when LearnDash's own rules (timer, video) allow it.
+* `ldae_chain_message` - change a results-screen pass or fail message of a quiz chain; receives the message, the chain type ('lesson', 'topic' or 'cross'), the message ('pass', 'pass_partial', 'fail_next' or 'fail_last' on the results screen; 'notice_next', 'notice_retry', 'notice_order', 'notice_blocked' or 'notice_skipped' on pages), the placeholder values and whether the administrator's own message is used.
 * `ldae_chain_max_cycles` - maximum rounds of a chain; receives the limit from the settings, the chain type ('lesson', 'topic' or 'cross'), the course ID and the lesson ID (the first lesson for cross-lesson chains). 0 = unlimited.
 * `ldae_progression_bypass_user` - whether a user bypasses every quiz chain (default: administrators and LearnDash admin users).
 * `ldae_cross_progression_lock_following` - return false to let students open lessons after a cross-lesson chain before passing it (default true).
@@ -249,6 +250,13 @@ To remove everything for good, switch on "Delete all plugin data when the plugin
 Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers "Replace current with uploaded" - choose it. The plugin is replaced in place and nothing runs on removal.
 
 == Changelog ==
+
+= 1.0.28 =
+* New: the page notices of every quiz chain type can be edited too, in the same "... quiz chain messages" settings (under "Notices on lesson, topic and quiz pages"): the notice on the next topic or lesson after a fail (topic and cross-lesson chains), on the lesson, first topic or first lesson when a new round starts, on the student's current quiz, topic or lesson when they try to open another one, on the current lesson when they try to open a lesson after a cross-lesson chain, and on a quiz that was completed by passing another quiz of the chain. New placeholders {topic} and {passed}. Empty boxes keep the built-in notices, so nothing changes until you enter a message. Buttons and links are unchanged.
+
+= 1.0.27 =
+* New: editable pass and fail messages for every quiz chain type. In LearnDash LMS > Quiz Answers Extender > Conditional quiz progression, "Lesson quiz chain messages", "Topic quiz chain messages" and "Cross-lesson quiz chain messages" each have four messages shown on the quiz results screen: passed, passed with other lesson steps still unfinished, failed (moves on to the next quiz, topic or lesson) and failed the last one (a new round starts). Placeholders: {quiz}, {next}, {lesson} and {rounds_left}. Plain text; line breaks are kept. Empty boxes keep the built-in messages, so nothing changes until you enter a message.
+* New: `ldae_chain_message` filter.
 
 = 1.0.26 =
 * Maintenance release after a full code, security and WordPress coding standards review. No changes to features, settings, stored data or behaviour.
@@ -364,6 +372,12 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.0.28 =
+Adds editable page notices (after a fail, new round, current step, completed quiz) for lesson, topic and cross-lesson quiz chains. Nothing changes for students until you enter a message.
+
+= 1.0.27 =
+Adds editable pass and fail messages for lesson, topic and cross-lesson quiz chains. Nothing changes for students until you enter a message.
 
 = 1.0.26 =
 Maintenance release after a full code and security review. No functional changes.

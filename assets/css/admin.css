@@ -313,6 +313,12 @@
 	color: #50575e;
 }
 
+/* "How exam versions work" (1.0.35): several layouts, extra badges. */
+.ldae-structure__heading { margin: 0 0 6px; font-weight: 600; color: #1d2327; }
+.ldae-structure--exam .ldae-structure__tree + .ldae-structure__intro { margin-top: 12px; }
+.ldae-structure__rule--start .ldae-structure__badge { background: #f0f6fc; color: #0a4b78; }
+.ldae-structure__rule--lock .ldae-structure__badge { background: #fcf9e8; color: #6b4f00; }
+
 /* Narrow lesson sidebar boxes: one column. */
 .ldae-chain-box .ldae-structure__body { grid-template-columns: 1fr; }
 
@@ -331,6 +337,7 @@
 }
 .ldae-messages[open] .ldae-messages__summary { border-bottom: 1px solid #f0f0f1; }
 .ldae-messages__body { padding: 10px 12px 2px; }
+.ldae-messages__body > .description { margin-bottom: 12px; }
 .ldae-messages__item { margin: 0 0 14px; }
 .ldae-messages__label { display: block; margin-bottom: 4px; font-weight: 600; }
 .ldae-settings-card .form-table td .ldae-messages__hint { margin-top: 4px; }
@@ -344,13 +351,44 @@
 }
 .ldae-messages__item + .ldae-messages__heading { margin-top: 18px; }
 
-/* Message colours (1.0.29): colour pickers and preview under each chain message. */
+/* Message colours (1.0.29): colour pickers and preview under each chain message, collapsed (1.0.39). */
 .ldae-message-colors {
 	margin-top: 8px;
-	padding: 10px 12px;
 	border: 1px dashed #dcdcde;
 	border-radius: 4px;
 	background: #fcfcfc;
+}
+.ldae-message-colors__summary {
+	padding: 6px 10px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #50575e;
+	cursor: pointer;
+}
+.ldae-message-colors[open] .ldae-message-colors__summary { border-bottom: 1px dashed #dcdcde; }
+.ldae-message-colors__swatch {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	margin-right: 2px;
+	border: 1px solid rgba(0, 0, 0, 0.2);
+	border-radius: 2px;
+	vertical-align: -2px;
+}
+.ldae-message-colors__body { padding: 10px 12px; }
+
+/* "Customized" badge on collapsed message groups and colour rows (1.0.39). */
+.ldae-badge-custom {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 1px 7px;
+	border-radius: 9px;
+	background: #f0f6fc;
+	color: #0a4b78;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.6;
+	vertical-align: 1px;
 }
 .ldae-message-colors__pickers {
 	display: flex;

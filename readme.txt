@@ -2,9 +2,9 @@
 Contributors: saqibabbasi
 Tags: learndash, quiz, explanation, csv import, lms
 Requires at least: 5.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.29
+Stable tag: 1.0.39
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,8 @@ Quiz Answers Extender & Bulk Import for LearnDash lets you explain *why* each an
 * An "Answer Explanation" field under every answer in the LearnDash question editor (works with the classic editor, the block editor and the legacy LearnDash question editor).
 * An "Answer explanations" panel on every question in the LearnDash Quiz Builder.
 * A settings page (LearnDash LMS > Quiz Answers Extender) with switches to turn each feature on or off.
+* Exam versions (random rotation): give several quizzes of a course the same exam group, and each student gets one version at random; after a fail, the next attempt is a version they have not had yet. Set the number of attempts; the exam locks after the last failed attempt until an administrator resets it. See "Exam versions" below.
+* Carry-forward quizzes: correct answers are carried forward until the student reaches the quiz's "Display subset of questions" number (for example a 100% rule); after a fail they get only as many new questions as they still need, never one they have already had while unseen questions are left. See "Carry-forward quizzes" below.
 * Conditional quiz progression: quiz chains that decide where a student goes after passing or failing a quiz, in three types (lesson, topic and cross-lesson chains), with optional round limits. See "Conditional quiz progression" below.
 * Per-quiz control: an "Answer explanations" box on every quiz lets it follow the site defaults, use LearnDash's default behavior, or choose its own feedback.
 * Optional explanations right after the student clicks "Check" (with LearnDash's "Display results after each submitted answer" option).
@@ -33,7 +35,7 @@ Quiz Answers Extender & Bulk Import for LearnDash lets you explain *why* each an
 
 Conditional quiz progression turns a group of quizzes into a *quiz chain*. Instead of retaking the same quiz until they pass, students move through the chain: failing a quiz sends them to the next quiz (or topic, or lesson) to study and try again, and passing any quiz of the chain completes the whole group for them. Pass or fail always comes from LearnDash, using each quiz's own passing score.
 
-There are three chain types, one for each way a course can be built. Pick the one that matches where your quizzes are placed. Each type has its own switch in LearnDash LMS > Quiz Answers Extender, and is then switched on per lesson in that lesson's edit screen. The settings page and each lesson box show a "How this chain works" guide with the same diagrams as below.
+There are three chain types, one for each way a course can be built. Pick the one that matches where your quizzes are placed. Each type has its own switch in LearnDash LMS > Quiz Answers Extender, and is then switched on per lesson in that lesson's edit screen. The settings page and each lesson box show a "How this chain works" guide (collapsed; click it to open) with the same diagrams as below.
 
 *1. Lesson quiz chain* (setting: "Use quiz chains in lessons"). Use it when the quizzes are placed directly in the lesson:
 
@@ -80,6 +82,15 @@ Each lesson uses one chain type only: a lesson with a lesson or topic quiz chain
 * When a student fails the last quiz of their final round, the chain locks: its quizzes can't be taken until an administrator unlocks it.
 * In cross-lesson chains, passing also uses a round. After passing, the chain's quizzes can be retaken only while rounds are left, and each retake uses one. With 1 round, the quizzes close for retakes as soon as the chain is passed.
 
+*Lessons.* The versions can sit together in one lesson (or directly in the course), or each in its own lesson, for example a proctor form lesson for each version:
+
+    Proctor Form Final Exam 1   (lesson)
+     └─ Final Exam 1            (quiz)
+    Proctor Form Final Exam 2   (lesson, topics allowed)
+     └─ Final Exam 2            (quiz)
+
+A lesson whose only quiz is one version belongs to that version. Students reach only the lesson of their own version (the other versions' lessons, topics and quizzes send them there), each new attempt starts at the lesson of the new version, and passing completes the other versions' lessons and their topics as well, so the course can be completed.
+
 *Messages.* The pass and fail messages on the quiz results screen can be changed for each chain type ("Lesson quiz chain messages", "Topic quiz chain messages" and "Cross-lesson quiz chain messages"), with the placeholders {quiz}, {next}, {lesson} and {rounds_left}, and so can the notices shown at the top of lesson, topic and quiz pages of the chain (after a fail, when a new round starts, on the student's current step, and on quizzes completed by passing another one). The message shown when a chain locks ("Locked quiz chain message") and the message shown when a passed chain has no rounds left ("Retakes closed message") can be changed in the settings. Leave them empty to use the built-in messages.
 
 *For administrators.* A student's profile shows "Quiz chain activity": the state of each chain and what happened on every attempt. To unlock a chain, choose an option in its "Reset" dropdown and update the profile:
@@ -88,6 +99,36 @@ Each lesson uses one chain type only: a lesson with a lesson or topic quiz chain
 * "Reset: start at (quiz)" clears the rounds and the lock: the first quiz starts the chain over, a later quiz lets the student continue from there.
 
 Administrators are never restricted by quiz chains, so test chains with a student account. Only logged-in students are affected. Real LearnDash attempts and scores are never changed or deleted. For chain quizzes, don't limit retakes in LearnDash, don't set Quiz Prerequisites, and avoid essay questions. The questions below explain each chain type in more detail.
+
+**Exam versions (random rotation)**
+
+For courses that must rotate several versions of a final exam (for example a state that requires four exam versions to be rotated), add each version to the course as its own quiz, then type the same name (for example "Final exam") in the "Exam versions" box of each of them, and turn on "Rotate exam versions" in LearnDash LMS > Quiz Answers Extender.
+
+* The first time a student opens the exam, one version is chosen at random. The other versions send the student to theirs.
+* Fail it: if attempts are left, the next attempt is a different version, chosen at random from the versions the student has not had yet. With four versions and two attempts, a student who first got Final 2 gets Final 1, Final 3 or Final 4 next.
+* Optional waiting period ("Wait before the next attempt", in hours, default 0 = none): after a failed attempt with attempts left, the student must wait that long (for example 24 hours) before the next attempt. Meanwhile every version's quiz sends them to the course page (or to the lesson of their next version, when it has its own lesson) with a notice saying when the next attempt opens. An administrator can end a student's wait early in their profile.
+* Fail the last allowed attempt ("Attempts allowed per exam", default 2): the exam locks and the student is sent to the course page with a message, until an administrator resets it in the student's profile (Exam versions).
+* Pass: the other versions are completed for the student, the way an administrator marks a quiz complete, so LearnDash can complete the course. The student moves on to the step after the exam. A passed exam can't be taken again, not even the version that was passed: every version sends the student to the step after the exam with a notice, until an administrator resets the exam in the student's profile.
+
+*Messages.* The pass and fail messages on the quiz results screen and the notices on exam and course pages can be changed in "Exam messages" (Exam versions settings), each with a text, background and accent color and a live preview, like the quiz chain messages. Placeholders: {exam}, {quiz}, {next}, {passed}, {attempt}, {attempts}, {attempts_left}, {course}, and for the waiting period {wait}, {available} and {time_left}. Leave a box empty to keep the built-in message.
+
+*Supported course structures.* All versions in one lesson (placed directly in it, or one per topic); each version in its own lesson, with or without topics (for example a proctor form lesson per version); or versions placed directly in the course. A lesson belongs to a version only when that version is its only quiz. The settings page shows these layouts in "How exam versions work". Versions must be in the same course, and a quiz in a quiz chain is never used as a version.
+
+Pass or fail comes from LearnDash, using each quiz's passing score; real attempts and scores are never changed. Under Linear progression the student's version opens once the step before the exam is complete. Administrators are not restricted (test with a student account). Quizzes that are part of a quiz chain are never used as exam versions. Don't limit retakes on the versions in LearnDash, so a reset can give a student any version again.
+
+**Carry-forward quizzes**
+
+For quizzes that require every question of a subset to be answered correctly (for example a state rule of 100% on chapter quizzes) without retaking the whole quiz. Turn on "Carry correct answers forward" in LearnDash LMS > Quiz Answers Extender, then tick "Carry correct answers forward" in the box on each quiz's edit screen.
+
+Example: a quiz with 20 questions and "Display subset of questions" set to 10.
+
+* Round 1: 10 questions at random. The student answers 6 correctly: 6 of 10.
+* Round 2: 4 new questions (one for each missing correct answer), chosen at random from the 10 they have not had. 1 correct: 7 of 10.
+* Round 3: 3 new questions. All correct: 10 of 10, and the quiz is passed.
+
+Correct answers are kept until the student passes. On a pass the quiz is marked complete for the student (by LearnDash, or by the plugin if LearnDash didn't). After that the student can still open and retake the quiz for practice: a notice says they have already passed it and don't need to take it again, and a retake changes nothing. Students who completed the quiz before carry-forward was turned on count as passed. A question is never given twice while unseen questions are left; once every question has been seen, questions answered incorrectly come back, the ones given longest ago first. Questions answered correctly never come back.
+
+Set up each quiz with "Display subset of questions" on (Custom Question Ordering, Random Order), a passing score of 100% and "Statistics" on; the quiz box checks these. With a 100% passing score LearnDash passes a round exactly when the required number is reached, so LearnDash completes the quiz in the course the normal way; each round is a normal LearnDash attempt with its own score, and attempts and scores are never changed. A bank of at least three times the subset number is suggested. Each round is graded by LearnDash on exactly the questions the student was given, so its statistics hold only those questions. The student's profile shows the running total per quiz with a Reset and a "View report" link: a printable report (Print / Save as PDF) of every round, with each question asked, the student's answer, the correct answer and the result. Quizzes in a quiz chain or used as exam versions are left to those features, and essay questions are never put in the bank. Messages and colors can be changed in "Carry-forward messages". Filters: `ldae_carry_forward_target`, `ldae_carry_forward_round_size`, `ldae_carry_forward_bank`, `ldae_carry_forward_message`.
 
 **Requirements**
 
@@ -239,6 +280,10 @@ Yes, with these filters:
 * `ldae_builder_root_selectors` - CSS selectors of the Quiz Builder container.
 * `ldae_import_capability` - capability required for the importer.
 
+= How are exam versions chosen, and where can I see them? =
+
+Each student's first version is chosen at random from all versions of the exam. After a fail, the next one is chosen at random from the versions that student has not had yet; only when every version has been used (more attempts than versions) can a version come back, and never the one just failed. A student's profile shows "Exam versions": the versions they took with pass or fail and score, attempts used, the status, and a "Reset" box that clears their attempts and lock (a new version is then chosen from all versions), and, while the student waits after a failed attempt, the time the next attempt opens and an "End the wait now" box. Every step also appears in "Quiz chain activity" on the profile. Filters: `ldae_exam_rotation_attempts` (attempts allowed), `ldae_exam_rotation_pick` (the version chosen), `ldae_exam_rotation_wait` (waiting period in seconds) and `ldae_exam_rotation_message` (messages shown to students).
+
 = What happens to my data when I delete the plugin? =
 
 Nothing you set up is lost. Deleting the plugin keeps its settings, each quiz's own choices, lesson, topic and cross-lesson quiz chains, answer explanations and students' chain progress, so deleting and re-installing (for example to update) changes nothing. Only short-lived temporary data is cleared.
@@ -250,6 +295,55 @@ To remove everything for good, switch on "Delete all plugin data when the plugin
 Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers "Replace current with uploaded" - choose it. The plugin is replaced in place and nothing runs on removal.
 
 == Changelog ==
+
+= 1.0.39 (December 11, 2026) =
+* Changed: the settings page is tidier. The "How this chain works", "How exam versions work" and "How carry-forward works" guides, every group of messages, each message's colors, and the "Locked quiz chain message" and "Retakes closed message" boxes are now collapsed by default. Click a heading to open it.
+* New: a "Customized" badge on a collapsed message group or colors row when it holds your own text or colors, and small color swatches on each "Colors" heading that follow the pickers.
+* Changed: sections you had open when you click "Save Changes" open again on the page shown after saving.
+* Changed: the "How this chain works" guides in the lesson chain boxes are also collapsed by default.
+* New: textarea settings accept a `collapse` key (summary text) to show the box in a collapsed group.
+
+= 1.0.38 (December 10, 2026) =
+* Fixed: carry-forward rounds with fewer questions than the "Display subset" number were graded by LearnDash 5.3.3+ as if the missing questions were unanswered (for example 1 correct out of a 1-question round recorded as 1 out of 5, 20%). LearnDash now grades, scores and records exactly the questions of the round: a perfect round is 100%, LearnDash passes and completes the quiz itself, and its Statistics show only the questions asked.
+* Fixed: the plugin no longer completes a carry-forward quiz itself unless LearnDash passed the round, so no extra "0 out of 0 (m)" entry is added to the student's quizzes.
+* Fixed: an attempt from an old tab in which no question of the current round was answered no longer uses up the round.
+* New: carry-forward report per student and quiz (student profile > Carry-forward quizzes > View report): every round with each question asked, the student's answer, the correct answer and the result, with a Print / Save as PDF button. Rounds taken before this version show their totals only.
+* New: filter `ldae_carry_forward_full_list_actions`.
+
+= 1.0.37 =
+* New: carry-forward quizzes: on a pass the quiz is marked complete for the student. LearnDash normally does this itself; if it didn't, the plugin completes the quiz the way an administrator marks it complete, and the lesson it is placed in when every step of that lesson is done.
+* New: after passing, the student can still open and retake the quiz (LearnDash's normal quiz), with the notice "You have already passed this quiz, so you don't need to take it again." A retake doesn't change the result; its results screen says so. Both messages are editable with colors in "Carry-forward messages".
+* Changed: students who already completed a quiz in LearnDash before carry-forward was turned on count as passed, so no rounds start for them. A Reset in the student's profile still starts them again with rounds.
+
+= 1.0.36 =
+* New: carry-forward quizzes, off by default. Turn on "Carry correct answers forward" in LearnDash LMS > Quiz Answers Extender, then tick it in the new box on a quiz. The quiz's "Display subset of questions" number becomes the number of correct answers required and all its questions the bank. Correct answers are carried forward until the student passes; after a fail the next round has only as many questions as are still needed, chosen at random from questions the student has not had yet. When every question has been seen, questions answered incorrectly come back, oldest first. Correct ones never come back.
+* New: the quiz box checks the LearnDash settings carry-forward needs (subset on, passing score 100%, Statistics on, bank size) and warns about quiz chains and exam versions.
+* New: results screen messages after each round (with a "Start the next round" button; Restart is hidden) and a notice on the quiz from the second round on, editable with colors in "Carry-forward messages". "How carry-forward works" guide on the settings page.
+* New: "Carry-forward quizzes" table on the student profile (correct answers, questions given, each round) with a Reset.
+* New: filters `ldae_carry_forward_target`, `ldae_carry_forward_round_size`, `ldae_carry_forward_bank`, `ldae_carry_forward_message`.
+
+= 1.0.35 =
+* New: "How exam versions work" guide under "Rotate exam versions" in LearnDash LMS > Quiz Answers Extender, like the quiz chain guides. It shows the supported course structures (all versions in one lesson, each version in its own lesson with or without topics, versions placed directly in the course), what the first attempt, a fail, the last fail and a pass do, and which structures are not supported. Display only; nothing changes for students.
+
+= 1.0.34 =
+* New: exam versions: "Wait before the next attempt" setting (hours, 0 to 720, default 0 = no wait) in LearnDash LMS > Quiz Answers Extender > Exam versions. After a failed attempt with attempts left, the student must wait that long before the next attempt. Until then every version's quiz sends them to the course page, or to the lesson of their next version when it has its own lesson, with a notice saying when the next attempt opens. Attempts submitted during the wait are not counted (LearnDash still records them). The waiting period also covers attempts failed before this update, and changing the setting applies to students who are already waiting.
+* New: two exam messages with colors: the fail message shown when a wait applies, and the notice shown while waiting. Placeholders {wait}, {available} and {time_left}.
+* New: the student profile's "Exam versions" table shows when the next attempt opens, the status "Waiting for the next attempt", and an "End the wait now" box that ends the wait without resetting attempts.
+* New: filter `ldae_exam_rotation_wait` (waiting period in seconds).
+* Changed: tested up to WordPress 7.2.
+
+= 1.0.33 =
+* New: exam versions can each sit in their own lesson (for example a proctor form lesson per version, with or without topics). A lesson whose only quiz is one version belongs to that version: the other versions' lessons and topics send the student to the lesson of their own version, each new attempt starts at that version's lesson, Linear progression opens the student's own lesson without the other versions' lessons, and passing also completes the other versions' lessons and topics so the course can be completed. Versions that share one lesson work as before.
+
+= 1.0.32 =
+* New: editable exam version messages with colors. In LearnDash LMS > Quiz Answers Extender > Exam versions, "Exam messages" holds the four messages of the quiz results screen (pass, fail with attempts left, fail on the last attempt, attempt on another student's version) and the four page notices (attempt number, sent to your own version, exam locked, exam already passed). Each has a text, background and accent color with a live preview. Placeholders {exam}, {quiz}, {next}, {passed}, {attempt}, {attempts}, {attempts_left}, {course}. Empty boxes and unchanged colors keep the built-in messages, so nothing changes for students until you edit them.
+
+= 1.0.31 =
+* Changed: exam versions: once a student passes the exam, no version can be taken again, including the version they passed. Every version now sends them to the step after the exam with the notice "You have already passed this exam, so it can't be taken again.", and LearnDash's Restart button is hidden on the results screen after a pass. An administrator can still reset the exam in the student's profile.
+
+= 1.0.30 =
+* New: exam versions (random rotation), off by default. Give several quizzes of a course the same name in the new "Exam versions" box on the quiz edit screen; each student then gets one version at random, and after a fail their next attempt is a different version they have not had yet, also chosen at random. New settings "Rotate exam versions" and "Attempts allowed per exam" (default 2) in LearnDash LMS > Quiz Answers Extender. After the last failed attempt the exam locks until an administrator resets it in the student's profile (new "Exam versions" table). Passing completes the other versions so the course can be completed. Messages on the quiz results screen and on the student's exam page.
+* New: filters `ldae_exam_rotation_attempts`, `ldae_exam_rotation_pick`, `ldae_exam_rotation_message`.
 
 = 1.0.29 =
 * New: color options for every pass and fail message and page notice of each quiz chain type. In LearnDash LMS > Quiz Answers Extender > Conditional quiz progression, each message box in "Lesson / Topic / Cross-lesson quiz chain messages" now has a text color, a background color and an accent color (left border, icon and button), with a live preview. Each picker starts on the built-in color of that message, and its "Default" button goes back to it. Colors apply on the quiz results screen and on lesson, topic and quiz page notices. Only colors you change are saved, so nothing changes for students until you pick a different color.
@@ -376,6 +470,36 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.0.39 =
+Settings page cleanup: guides, messages and colors are collapsed by default. No change to students, settings or stored data.
+
+= 1.0.38 =
+Important fix for carry-forward quizzes on LearnDash 5.3.3+: shorter rounds are now graded on their own questions (a perfect round is 100% and passes). Adds a printable per-student report.
+
+= 1.0.37 =
+Carry-forward quizzes: a pass marks the quiz complete, and passed students see a notice that they don't need to take the quiz again (retakes are still allowed).
+
+= 1.0.36 =
+Adds optional carry-forward quizzes: correct answers count toward the required total and each new round gives only the questions still needed. Off until you turn it on.
+
+= 1.0.35 =
+Adds a "How exam versions work" guide to the settings page. Nothing changes for students.
+
+= 1.0.34 =
+Adds an optional waiting period between exam attempts (for example 24 hours after a fail). Off until you set it; tested up to WordPress 7.2.
+
+= 1.0.33 =
+Exam versions can now each sit in their own lesson, for example a proctor form lesson per version.
+
+= 1.0.32 =
+Adds editable pass and fail messages and page notices, with colors, for exam versions. Nothing changes for students until you edit them.
+
+= 1.0.31 =
+A passed exam (exam versions) can no longer be retaken, including the version that was passed.
+
+= 1.0.30 =
+Adds optional exam versions: a random exam version per student and a different one after a fail. Off until you turn it on; existing quizzes and quiz chains are unchanged.
 
 = 1.0.29 =
 Adds text, background and accent color options for every quiz chain pass/fail message and page notice. Nothing changes for students until you pick a color.

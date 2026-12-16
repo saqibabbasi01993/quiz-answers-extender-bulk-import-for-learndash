@@ -102,6 +102,30 @@ final class LDAE_Settings {
 	/** Setting: custom message when a passed cross-lesson chain has no rounds left for retakes ('' = default). */
 	const RETAKES_CLOSED_MESSAGE = 'chain_retakes_closed_message';
 
+	/** Setting (1.0.30): exam versions, a random version per student and a different one after a fail. */
+	const EXAM_ROTATION = 'exam_rotation';
+
+	/** Setting (1.0.30): attempts allowed per exam with versions. */
+	const EXAM_ATTEMPTS = 'exam_rotation_attempts';
+
+	/** Setting (1.0.34): hours a student must wait after a failed exam attempt before the next one (0 = no wait). */
+	const EXAM_WAIT = 'exam_rotation_wait_hours';
+
+	/** Setting (1.0.36): carry-forward quizzes (correct answers carried forward until the student passes). */
+	const CARRY_FORWARD = 'carry_forward';
+
+	/** Setting (1.0.36): custom carry-forward messages (array; '' entries = built-in message). */
+	const CARRY_MESSAGES = 'carry_forward_messages';
+
+	/** Setting (1.0.36): colours of carry-forward messages (array; '' entries = built-in colour). */
+	const CARRY_COLORS = 'carry_forward_message_colors';
+
+	/** Setting (1.0.32): custom exam version messages (array; '' entries = built-in message). */
+	const EXAM_MESSAGES = 'exam_rotation_messages';
+
+	/** Setting (1.0.32): colours of exam version messages (array; '' entries = built-in colour). */
+	const EXAM_COLORS = 'exam_rotation_message_colors';
+
 	/** Setting: remove all plugin data when the plugin is deleted (read by uninstall.php). */
 	const DELETE_DATA = 'delete_data_on_uninstall';
 
@@ -178,9 +202,17 @@ final class LDAE_Settings {
 				'title'       => __( 'Conditional quiz progression', 'quiz-answers-extender-bulk-import-for-learndash' ),
 				'description' => __( 'Quiz chains decide where a student goes after passing or failing a quiz. There are three types, one for each way a course can be built: pick the one that matches where your quizzes are placed (see "How this chain works" under each switch). Each type has its own switch here and is then turned on per lesson in the lesson\'s edit screen. A lesson uses only one type: lesson and topic chains take priority over cross-lesson chains. Pass or fail always comes from LearnDash; real attempts and scores are never changed. Administrators are never restricted: they can open every lesson, topic and quiz, and their own attempts don\'t move any chain (test chains with a student account).', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
+			'exam_versions' => array(
+				'title'       => __( 'Exam versions (random rotation)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'For courses that must rotate several versions of an exam. Give every version (a separate quiz in the course) the same name in the "Exam versions" box on its edit screen. Each student gets one version at random; after a fail, their next attempt is a version they have not had yet, also chosen at random. When all attempts are used without passing, the exam locks until an administrator resets it in the student\'s profile. Passing completes the other versions for the student, so the course can be completed. Pass or fail always comes from LearnDash; real attempts and scores are never changed. Administrators are not restricted (test with a student account).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			'carry_forward' => array(
+				'title'       => __( 'Carry-forward quizzes', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'For quizzes that require every question of a subset to be answered correctly (for example a 100% rule), without retaking the whole quiz. Turn it on here, then tick "Carry correct answers forward" in the box on each quiz\'s edit screen. The quiz\'s "Display subset of questions" number is the number of correct answers required, and all its questions are the bank. Correct answers are carried forward until the student passes; after a fail the student gets only as many questions as they still need, never one they have already had while unseen questions are left. Pass or fail always comes from LearnDash; real attempts and scores are never changed. Administrators are not restricted (test with a student account).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
 			'data'          => array(
 				'title'       => __( 'Plugin data', 'quiz-answers-extender-bulk-import-for-learndash' ),
-				'description' => __( 'By default everything you set up is kept when the plugin is deleted, so deleting and re-installing (for example to update it) changes nothing: these settings, each quiz\'s own choices, lesson quiz chains, answer explanations and students\' chain progress.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'By default everything you set up is kept when the plugin is deleted, so deleting and re-installing (for example to update it) changes nothing: these settings, each quiz\'s own choices, lesson quiz chains, exam versions, answer explanations and students\' chain and exam progress.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
 		);
 		return (array) apply_filters( 'ldae_settings_sections', $sections );
@@ -299,6 +331,7 @@ final class LDAE_Settings {
 				'default'      => '', // Empty = the built-in message.
 				'placeholder'  => __( 'You have used all {rounds} rounds for this quiz sequence without passing, so its quizzes are locked. Please contact your instructor to unlock it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 				'rows'         => 4,
+				'collapse'     => __( 'Edit message', 'quiz-answers-extender-bulk-import-for-learndash' ), // Collapsed box (1.0.39).
 				'maxlength'    => 1000,
 				'depends_on'   => array( self::PROGRESSION, self::TOPIC_PROGRESSION, self::CROSS_PROGRESSION ),
 				'depends_note' => __( 'Turn on a quiz chain setting above to use this message.', 'quiz-answers-extender-bulk-import-for-learndash' ),
@@ -311,6 +344,7 @@ final class LDAE_Settings {
 				'default'      => '', // Empty = the built-in message.
 				'placeholder'  => __( 'You have already passed this lesson sequence and have no rounds left, so its quizzes can\'t be retaken.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 				'rows'         => 3,
+				'collapse'     => __( 'Edit message', 'quiz-answers-extender-bulk-import-for-learndash' ), // Collapsed box (1.0.39).
 				'maxlength'    => 1000,
 				'depends_on'   => array( self::CROSS_PROGRESSION ),
 				'depends_note' => __( 'Turn on cross-lesson conditional quiz progression to use this message.', 'quiz-answers-extender-bulk-import-for-learndash' ),
@@ -320,6 +354,49 @@ final class LDAE_Settings {
 			self::LESSON_COLORS     => self::chain_colors_field( 'lesson' ),
 			self::TOPIC_COLORS      => self::chain_colors_field( 'topic' ),
 			self::CROSS_COLORS      => self::chain_colors_field( 'cross' ),
+			self::EXAM_ROTATION     => array(
+				'section'     => 'exam_versions',
+				'type'        => 'toggle',
+				'label'       => __( 'Rotate exam versions', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Only quizzes with an exam group in their "Exam versions" box are affected (at least two in the same course); logged-in students only. Works with Linear and Free form course progression. Quizzes that are part of a quiz chain are never used as exam versions.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => false, // New feature: off until an administrator turns it on.
+				'structure'   => 'exam', // "How exam versions work" guide (1.0.35).
+			),
+			self::EXAM_ATTEMPTS     => array(
+				'section'      => 'exam_versions',
+				'type'         => 'number',
+				'label'        => __( 'Attempts allowed per exam', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description'  => __( 'How many times a student may take the exam, each time on a different version. After the last failed attempt the exam locks until an administrator resets it in the student\'s profile (Exam versions). When there are more attempts than versions, a used version can come back, but never the one just failed.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'      => 2,
+				'min'          => 1,
+				'max'          => 20,
+				'depends_on'   => array( self::EXAM_ROTATION ),
+				'depends_note' => __( 'Turn on the setting above to use this limit.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::EXAM_WAIT         => array(
+				'section'      => 'exam_versions',
+				'type'         => 'number',
+				'label'        => __( 'Wait before the next attempt', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description'  => __( 'After a failed attempt with attempts left, the student must wait this many hours before taking the next attempt (for example 24). Meanwhile every version\'s quiz sends them to the course page, or to the lesson of their next version when it has its own lesson, with a notice telling them when the next attempt opens (site time zone). Lesson and topic pages stay readable. 0 = no wait. An administrator can end a student\'s wait early in the student\'s profile (Exam versions). Changing this value applies to students who are already waiting.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'      => 0, // New in 1.0.34: no wait, exactly as before.
+				'min'          => 0,
+				'max'          => 720,
+				'unit'         => __( 'hours', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'depends_on'   => array( self::EXAM_ROTATION ),
+				'depends_note' => __( 'Turn on the setting above to use this waiting period.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::EXAM_MESSAGES     => self::exam_messages_field(),
+			self::CARRY_FORWARD     => array(
+				'section'     => 'carry_forward',
+				'type'        => 'toggle',
+				'label'       => __( 'Carry correct answers forward', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Only quizzes with "Carry correct answers forward" ticked in their box are affected; logged-in students only. Each quiz needs LearnDash\'s "Display subset of questions" on (Custom Question Ordering, Random Order), a passing score of 100% and "Statistics" on; the quiz box checks these for you. Quizzes in a quiz chain or used as exam versions are left to those features.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => false, // New feature: off until an administrator turns it on.
+				'structure'   => 'carry', // "How carry-forward works" guide.
+			),
+			self::CARRY_MESSAGES    => self::carry_messages_field(),
+			self::CARRY_COLORS      => self::chain_colors_field( 'carry' ),
+			self::EXAM_COLORS       => self::chain_colors_field( 'exam' ),
 			self::DELETE_DATA       => array(
 				'section'     => 'data',
 				'type'        => 'toggle',
@@ -464,6 +541,189 @@ final class LDAE_Settings {
 	}
 
 	/**
+	 * Notice style of each exam version message (1.0.32): the built-in colours and icon.
+	 *
+	 * @return array<string,string> message key => kind.
+	 */
+	private static function exam_message_kinds() {
+		return array(
+			'pass'           => 'lesson',
+			'fail_next'      => 'next',
+			'locked_results' => 'locked',
+			'wrong_version'  => 'locked',
+			'order'          => 'info',
+			'attempt'        => 'info',
+			'locked'         => 'locked',
+			'passed_closed'  => 'skip',
+			'fail_wait'      => 'next',   // 1.0.34.
+			'wait'           => 'locked', // 1.0.34.
+		);
+	}
+
+	/**
+	 * Notice style of each carry-forward message (1.0.36).
+	 *
+	 * @return array<string,string> message key => kind.
+	 */
+	private static function carry_message_kinds() {
+		return array(
+			'pass'  => 'lesson',
+			'next'  => 'next',
+			'stale' => 'locked',
+			'retake'        => 'skip', // 1.0.37.
+			'round' => 'info',
+			'passed_closed' => 'skip', // 1.0.37.
+		);
+	}
+
+	/**
+	 * Definition of the carry-forward messages setting (1.0.36), like the exam messages.
+	 *
+	 * @return array
+	 */
+	private static function carry_messages_field() {
+		$common = __( '{quiz}, {target} (correct answers required), {correct} (correct answers so far), {needed} (questions in the next round)', 'quiz-answers-extender-bulk-import-for-learndash' );
+		$field  = array(
+			'section'      => 'carry_forward',
+			'type'         => 'messages',
+			'label'        => __( 'Carry-forward messages', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'description'  => __( 'The messages students see on the quiz results screen after each round, and the notice at the top of the quiz from the second round on. Plain text; line breaks are kept. Leave a box empty to show the default message (shown greyed out in the box). Buttons are not changed.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'summary'      => __( 'Edit round messages and the quiz notice', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'default'      => array(),
+			'maxlength'    => 1000,
+			'chain_type'   => 'carry',
+			'colors'       => self::CARRY_COLORS,
+			'messages'     => array(
+				'pass'  => array(
+					'heading'     => __( 'Quiz results screen', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'label'       => __( 'Pass message (all required correct answers reached)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You now have all {target} correct answers you need. You passed!', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					/* translators: %s: list of placeholders */
+					'hint'        => sprintf( __( 'Placeholders: %s.', 'quiz-answers-extender-bulk-import-for-learndash' ), $common ),
+				),
+				'next'  => array(
+					'label'       => __( 'Round not passed (the next round has only the questions still needed)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You answered {round_correct} of {round_total} correctly. You now have {correct} of the {target} correct answers you need. Your next round has {needed} new questions.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					/* translators: %s: list of placeholders */
+					'hint'        => sprintf( __( 'Placeholders: %s, {round_correct} and {round_total} (this round), {reused} (questions answered incorrectly before that come back, once every question has been seen).', 'quiz-answers-extender-bulk-import-for-learndash' ), $common ),
+				),
+				'stale' => array(
+					'label'       => __( 'Attempt on an earlier set of questions (it doesn\'t count)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'This attempt was on an earlier set of questions, so it doesn\'t count. Please take your current round.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					/* translators: %s: list of placeholders */
+					'hint'        => sprintf( __( 'Placeholders: %s.', 'quiz-answers-extender-bulk-import-for-learndash' ), $common ),
+				),
+				'retake' => array(
+					'label'       => __( 'Retake after passing (allowed; it doesn\'t change the result)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You have already passed this quiz, so you don\'t need to take it again. This attempt doesn\'t change your result.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					/* translators: %s: list of placeholders */
+					'hint'        => sprintf( __( 'Placeholders: %s.', 'quiz-answers-extender-bulk-import-for-learndash' ), $common ),
+				),
+				'round' => array(
+					'heading'     => __( 'Notices on the quiz page', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'label'       => __( 'Notice from the second round on', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'Round {round}: you have {correct} of the {target} correct answers you need. Answer the {needed} questions below correctly to pass.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					/* translators: %s: list of placeholders */
+					'hint'        => sprintf( __( 'Placeholders: %s, {round} (this round number).', 'quiz-answers-extender-bulk-import-for-learndash' ), $common ),
+				),
+				'passed_closed' => array(
+					'label'       => __( 'Notice when a student who passed opens the quiz again', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You have already passed this quiz, so you don\'t need to take it again. You can still retake it for practice; it won\'t change your result.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					/* translators: %s: list of placeholders */
+					'hint'        => sprintf( __( 'Placeholders: %s.', 'quiz-answers-extender-bulk-import-for-learndash' ), $common ),
+				),
+			),
+			'depends_on'   => array( self::CARRY_FORWARD ),
+			'depends_note' => __( 'Turn on the setting above to use these messages.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+		foreach ( $field['messages'] as $message_key => $def ) {
+			$field['messages'][ $message_key ]['kind'] = self::message_kind( 'carry', $message_key );
+		}
+		return $field;
+	}
+
+	/**
+	 * Definition of the exam version messages setting (1.0.32, field type 'messages'), with
+	 * colours like the quiz chain messages. The placeholders show the built-in messages, used
+	 * while a box is empty. Read with LDAE_Exam_Rotation::message().
+	 *
+	 * @return array
+	 */
+	private static function exam_messages_field() {
+		$field = array(
+			'section'      => 'exam_versions',
+			'type'         => 'messages',
+			'label'        => __( 'Exam messages', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'description'  => __( 'The messages students see on the quiz results screen after an exam attempt, and the notices shown at the top of exam pages and of the page they are sent to. Plain text; line breaks are kept. Leave a box empty to show the default message (shown greyed out in the box). Buttons and links are not changed.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'summary'      => __( 'Edit pass and fail messages and page notices', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'default'      => array(),
+			'maxlength'    => 1000,
+			'chain_type'   => 'exam',
+			'colors'       => self::EXAM_COLORS,
+			'messages'     => array(
+				'pass'           => array(
+					'heading'     => __( 'Quiz results screen', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'label'       => __( 'Pass message', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You passed the exam!', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam} (the exam group name), {quiz} (the version just taken), {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'fail_next'      => array(
+					'label'       => __( 'Fail message (attempts left: the next attempt is a different version)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You didn\'t pass this exam. You have {attempts_left} attempts left, each with a different version of the exam.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {quiz} (the version just taken), {next} (the next version), {attempts_left}, {attempts} (attempts allowed), {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'fail_wait'      => array(
+					'label'       => __( 'Fail message (attempts left, with a waiting period before the next attempt)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You didn\'t pass this exam. You have {attempts_left} attempts left, each with a different version of the exam. Your next attempt opens on {available} (in about {time_left}).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Used instead of the message above when "Wait before the next attempt" is set. Placeholders: {exam}, {quiz} (the version just taken), {next} (the next version), {attempts_left}, {attempts} (attempts allowed), {wait} (the waiting period), {available} (date and time the next attempt opens), {time_left}, {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'locked_results' => array(
+					'label'       => __( 'Fail message (last attempt: the exam locks)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You have used all {attempts} attempts for this exam without passing, so it is locked. Please contact your instructor.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {quiz} (the version just taken), {attempts} (attempts allowed), {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'wrong_version'  => array(
+					'label'       => __( 'Message after an attempt on a version that is not the student\'s (it doesn\'t count)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'This is not your version of the exam, so this attempt doesn\'t count. Please take your own version.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {quiz} (the version taken), {next} (the student\'s own version), {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'attempt'        => array(
+					'heading'     => __( 'Notices on exam and course pages', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'label'       => __( 'Notice on the student\'s version for their second or later attempt', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'This is attempt {attempt} of {attempts} for this exam. It is a different version from the one you took before.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {quiz} (this version), {attempt} (this attempt number), {attempts} (attempts allowed), {attempts_left}, {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'order'          => array(
+					'label'       => __( 'Notice on the student\'s version when they tried to open another version', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'This is your version of the exam. The other versions are not available to you.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {quiz} (this version), {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'locked'         => array(
+					'label'       => __( 'Notice on the course page when the exam is locked (all attempts used)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You have used all {attempts} attempts for this exam without passing, so it is locked. Please contact your instructor.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {attempts} (attempts allowed), {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'passed_closed'  => array(
+					'label'       => __( 'Notice when a student who passed tries to open the exam again', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'You have already passed this exam, so it can\'t be taken again.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {passed} (the version passed), {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'wait'           => array(
+					'label'       => __( 'Notice while the student waits for their next attempt (on the page they are sent to)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'placeholder' => __( 'Your next attempt at this exam opens on {available} (in about {time_left}). There is a waiting period of {wait} after a failed attempt.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'hint'        => __( 'Placeholders: {exam}, {next} (the next version), {wait} (the waiting period), {available} (date and time the next attempt opens), {time_left}, {attempt} (the next attempt number), {attempts} (attempts allowed), {attempts_left}, {course}.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+			),
+			'depends_on'   => array( self::EXAM_ROTATION ),
+			'depends_note' => __( 'Turn on the setting above to use these messages.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+		foreach ( $field['messages'] as $message_key => $def ) {
+			$field['messages'][ $message_key ]['kind'] = self::message_kind( 'exam', $message_key );
+		}
+		return $field;
+	}
+
+	/**
 	 * Setting key of a chain type's message colours (1.0.29).
 	 *
 	 * @param string $type 'lesson', 'topic' or 'cross'.
@@ -475,6 +735,10 @@ final class LDAE_Settings {
 				return self::TOPIC_COLORS;
 			case 'cross':
 				return self::CROSS_COLORS;
+			case 'exam':
+				return self::EXAM_COLORS; // 1.0.32.
+			case 'carry':
+				return self::CARRY_COLORS; // 1.0.36.
 			default:
 				return self::LESSON_COLORS;
 		}
@@ -505,6 +769,14 @@ final class LDAE_Settings {
 	 * @return string next|retry|lesson|skip|locked|info
 	 */
 	public static function message_kind( $type, $message_key ) {
+		if ( 'exam' === $type ) {
+			$exam = self::exam_message_kinds(); // 1.0.32.
+			return isset( $exam[ $message_key ] ) ? $exam[ $message_key ] : 'info';
+		}
+		if ( 'carry' === $type ) {
+			$carry = self::carry_message_kinds(); // 1.0.36.
+			return isset( $carry[ $message_key ] ) ? $carry[ $message_key ] : 'info';
+		}
 		$kinds = array(
 			'pass'           => 'lesson',
 			'pass_partial'   => 'skip',
@@ -1212,6 +1484,12 @@ final class LDAE_Settings {
 	 * @return string[]
 	 */
 	private static function chain_message_keys( $type ) {
+		if ( 'exam' === $type ) {
+			return array_keys( self::exam_message_kinds() ); // 1.0.32.
+		}
+		if ( 'carry' === $type ) {
+			return array_keys( self::carry_message_kinds() ); // 1.0.36.
+		}
 		$keys = array( 'pass', 'pass_partial', 'fail_next', 'fail_last' );
 		return array_merge( $keys, array_map( 'strval', array_keys( self::chain_notice_messages( $type ) ) ) );
 	}
@@ -1436,12 +1714,13 @@ final class LDAE_Settings {
 	 * Number input.
 	 *
 	 * @param string $key   Setting key.
-	 * @param array  $field Definition ('min', 'max').
+	 * @param array  $field Definition ('min', 'max', optional 'unit' shown after the box, 1.0.34).
 	 * @param mixed  $value Current value.
 	 */
 	public static function render_number( $key, array $field, $value ) {
 		$id          = self::field_id( $key );
 		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
+		$unit        = isset( $field['unit'] ) ? (string) $field['unit'] : '';
 		printf(
 			'<input type="number" class="small-text" id="%1$s" name="%2$s" value="%3$d" step="1"%4$s%5$s%6$s />',
 			esc_attr( $id ),
@@ -1451,6 +1730,9 @@ final class LDAE_Settings {
 			isset( $field['max'] ) ? ' max="' . (int) $field['max'] . '"' : '',
 			'' !== $description ? ' aria-describedby="' . esc_attr( $id . '-description' ) . '"' : ''
 		);
+		if ( '' !== $unit ) {
+			printf( ' <label for="%1$s">%2$s</label>', esc_attr( $id ), esc_html( $unit ) );
+		}
 		if ( '' !== $description ) {
 			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
 		}
@@ -1460,12 +1742,22 @@ final class LDAE_Settings {
 	 * Textarea.
 	 *
 	 * @param string $key   Setting key.
-	 * @param array  $field Definition ('rows', 'maxlength', 'placeholder').
+	 * @param array  $field Definition ('rows', 'maxlength', 'placeholder', optional 'collapse' =
+	 *                      summary text: the box and its description sit in a collapsed group, 1.0.39).
 	 * @param mixed  $value Current value.
 	 */
 	public static function render_textarea( $key, array $field, $value ) {
 		$id          = self::field_id( $key );
 		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
+		$collapse    = isset( $field['collapse'] ) ? (string) $field['collapse'] : '';
+		if ( '' !== $collapse ) {
+			printf( '<details class="ldae-messages" id="%s">', esc_attr( $id . '-group' ) );
+			echo '<summary class="ldae-messages__summary">' . esc_html( $collapse );
+			if ( is_scalar( $value ) && '' !== trim( (string) $value ) ) {
+				echo ' <span class="ldae-badge-custom">' . esc_html__( 'Customized', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
+			}
+			echo '</summary><div class="ldae-messages__body">';
+		}
 		printf(
 			'<textarea class="large-text" id="%1$s" name="%2$s" rows="%3$s"%4$s%5$s%6$s>%7$s</textarea>',
 			esc_attr( $id ),
@@ -1479,10 +1771,13 @@ final class LDAE_Settings {
 		if ( '' !== $description ) {
 			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
 		}
+		if ( '' !== $collapse ) {
+			echo '</div></details>';
+		}
 	}
 
 	/**
-	 * Messages: a collapsible group of textareas, one per message (opened while any has text).
+	 * Messages: a collapsible group of textareas, one per message (collapsed until clicked, 1.0.39).
 	 *
 	 * @param string $key   Setting key.
 	 * @param array  $field Definition ('messages' => key => array( 'label', 'placeholder', 'hint' ), 'summary', 'maxlength').
@@ -1499,8 +1794,13 @@ final class LDAE_Settings {
 		$colors      = is_array( $colors ) ? $colors : array();
 		$has_custom  = $has_custom || ! empty( $colors );
 
-		printf( '<details class="ldae-messages" id="%1$s"%2$s>', esc_attr( $id ), $has_custom ? ' open' : '' );
-		echo '<summary class="ldae-messages__summary">' . esc_html( isset( $field['summary'] ) ? $field['summary'] : ( isset( $field['label'] ) ? $field['label'] : $key ) ) . '</summary>';
+		// Collapsed until clicked (1.0.39); a "Customized" badge shows when any text or colour is stored.
+		printf( '<details class="ldae-messages" id="%s">', esc_attr( $id ) );
+		echo '<summary class="ldae-messages__summary">' . esc_html( isset( $field['summary'] ) ? $field['summary'] : ( isset( $field['label'] ) ? $field['label'] : $key ) );
+		if ( $has_custom ) {
+			echo ' <span class="ldae-badge-custom">' . esc_html__( 'Customized', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
+		}
+		echo '</summary>';
 		echo '<div class="ldae-messages__body">';
 		foreach ( $defs as $message_key => $def ) {
 			$def      = (array) $def;
@@ -1553,13 +1853,35 @@ final class LDAE_Settings {
 			'accent'     => __( 'Accent color (border, icon and button)', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
 
+		$customized = false;
+		foreach ( self::COLOR_PARTS as $part ) {
+			$stored = isset( $current[ $part ] ) ? self::sanitize_color( $current[ $part ] ) : '';
+			if ( '' !== $stored && strtolower( $stored ) !== strtolower( (string) $defaults[ $part ] ) ) {
+				$customized = true;
+			}
+		}
+
+		// Collapsed until clicked (1.0.39).
 		printf(
-			'<div class="ldae-message-colors" data-ldae-preview-for="%1$s" data-default-text="%2$s" data-default-background="%3$s" data-default-accent="%4$s">',
+			'<details class="ldae-message-colors" id="%1$s" data-ldae-preview-for="%2$s" data-default-text="%3$s" data-default-background="%4$s" data-default-accent="%5$s">',
+			esc_attr( $input_id . '-colors' ),
 			esc_attr( $input_id ),
 			esc_attr( $defaults['text'] ),
 			esc_attr( $defaults['background'] ),
 			esc_attr( $defaults['accent'] )
 		);
+		echo '<summary class="ldae-message-colors__summary">';
+		foreach ( self::COLOR_PARTS as $part ) {
+			$swatch = isset( $current[ $part ] ) ? self::sanitize_color( $current[ $part ] ) : '';
+			$swatch = '' !== $swatch ? $swatch : $defaults[ $part ];
+			echo '<span class="ldae-message-colors__swatch" data-ldae-swatch="' . esc_attr( $part ) . '" style="background-color:' . esc_attr( $swatch ) . '" aria-hidden="true"></span>';
+		}
+		echo ' ' . esc_html__( 'Colors', 'quiz-answers-extender-bulk-import-for-learndash' );
+		if ( $customized ) {
+			echo ' <span class="ldae-badge-custom">' . esc_html__( 'Customized', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
+		}
+		echo '</summary>';
+		echo '<div class="ldae-message-colors__body">';
 		echo '<div class="ldae-message-colors__pickers">';
 		foreach ( self::COLOR_PARTS as $part ) {
 			$picker_id = $input_id . '-color-' . $part;
@@ -1580,7 +1902,7 @@ final class LDAE_Settings {
 		echo '</div>';
 		echo '<div class="ldae-message-colors__preview" aria-hidden="true"><span class="ldae-message-colors__preview-text"></span><span class="ldae-message-colors__preview-button">' . esc_html__( 'Button', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span></div>';
 		echo '<p class="description ldae-message-colors__hint">' . esc_html__( 'Preview. Each picker starts on the built-in color; click "Default" to go back to it. Choose colors with enough contrast so the message stays easy to read.', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';
-		echo '</div>';
+		echo '</div></details>';
 	}
 
 	/**

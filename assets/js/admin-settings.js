@@ -87,6 +87,10 @@
 		});
 		$box.find('.ldae-message-colors__preview-text').text(text);
 		$box.find('.ldae-message-colors__preview-button').css('background-color', colors.accent);
+		// Swatches in the collapsed "Colors" summary (1.0.39).
+		['text', 'background', 'accent'].forEach(function (part) {
+			$wrap.find('.ldae-message-colors__swatch[data-ldae-swatch="' + part + '"]').css('background-color', colors[part]);
+		});
 	}
 
 	$(function () {
@@ -117,3 +121,77 @@
 		});
 	});
 })(window.jQuery);
+
+/**
+ * Settings page (1.0.39): guides, message groups and colour pickers are collapsed by default.
+ * The sections open when the settings form is submitted are opened again on the page shown right
+ * after saving, so editing can carry on; on any other visit everything starts collapsed.
+ */
+(function () {
+	'use strict';
+
+	var KEY = 'ldaeOpenDetails';
+
+	function all() {
+		return document.querySelectorAll('.ldae-settings details');
+	}
+
+	function storage() {
+		try {
+			return window.sessionStorage;
+		} catch (e) {
+			return null;
+		}
+	}
+
+	function remember() {
+		var store = storage();
+		if (!store) {
+			return;
+		}
+		var open = [];
+		Array.prototype.forEach.call(all(), function (el, index) {
+			if (el.open) {
+				open.push(el.id || 'i' + index);
+			}
+		});
+		try {
+			store.setItem(KEY, JSON.stringify(open));
+		} catch (e) {}
+	}
+
+	function restore() {
+		var store = storage();
+		if (!store) {
+			return;
+		}
+		var saved = null;
+		try {
+			saved = JSON.parse(store.getItem(KEY) || 'null');
+			store.removeItem(KEY);
+		} catch (e) {
+			saved = null;
+		}
+		if (!saved || !saved.length || !/[?&]settings-updated=/.test(window.location.search)) {
+			return;
+		}
+		Array.prototype.forEach.call(all(), function (el, index) {
+			if (saved.indexOf(el.id || 'i' + index) !== -1) {
+				el.open = true;
+			}
+		});
+	}
+
+	function init() {
+		restore();
+		Array.prototype.forEach.call(document.querySelectorAll('.ldae-settings form'), function (form) {
+			form.addEventListener('submit', remember);
+		});
+	}
+
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', init);
+	} else {
+		init();
+	}
+})();

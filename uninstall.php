@@ -4,7 +4,8 @@
  *
  * Everything the administrator set up is KEPT by default, so deleting and re-installing the
  * plugin (for example to update it) changes nothing: plugin settings, each quiz's own choices,
- * lesson, topic and cross-lesson quiz chains, answer explanations and students' chain progress.
+ * lesson, topic and cross-lesson quiz chains, exam versions, carry-forward quizzes, answer explanations and students' chain
+ * and exam progress.
  *
  * Only short-lived temporary data is always cleared (import reports, graded-question records,
  * caches); it is rebuilt automatically.
@@ -48,9 +49,13 @@ if ( $ldae_delete_all ) {
 	delete_post_meta_by_key( '_ldae_topic_chain_max_cycles' );
 	delete_post_meta_by_key( '_ldae_cross_chain_max_cycles' );
 	delete_post_meta_by_key( '_ldae_pair_target' );   // 1.0.8 quiz pairs.
+	delete_post_meta_by_key( '_ldae_exam_group' );    // Exam versions (1.0.30).
+	delete_post_meta_by_key( '_ldae_carry_forward' ); // Carry-forward quizzes (1.0.36).
 	delete_metadata( 'user', 0, '_ldae_completed_quizzes', '', true );
 	delete_metadata( 'user', 0, '_ldae_progression', '', true );
 	delete_metadata( 'user', 0, '_ldae_progression_log', '', true );
+	delete_metadata( 'user', 0, '_ldae_exam_rotation', '', true ); // Exam versions (1.0.30).
+	delete_metadata( 'user', 0, '_ldae_carry', '', true );         // Carry-forward quizzes (1.0.36).
 }
 
 if ( $ldae_delete_all || ( defined( 'LDAE_DELETE_EXPLANATIONS_ON_UNINSTALL' ) && LDAE_DELETE_EXPLANATIONS_ON_UNINSTALL ) ) {

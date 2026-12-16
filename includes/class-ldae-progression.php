@@ -755,6 +755,8 @@ final class LDAE_Progression {
 			'lesson' => LDAE_Settings::LESSON_MESSAGES,
 			'topic'  => LDAE_Settings::TOPIC_MESSAGES,
 			'cross'  => LDAE_Settings::CROSS_MESSAGES,
+			'exam'   => LDAE_Settings::EXAM_MESSAGES, // Exam versions (1.0.32).
+			'carry'  => LDAE_Settings::CARRY_MESSAGES, // Carry-forward quizzes (1.0.36).
 		);
 		$stored = isset( $keys[ $type ] ) ? LDAE_Settings::get( $keys[ $type ] ) : array();
 		$custom = ( is_array( $stored ) && isset( $stored[ $which ] ) && is_scalar( $stored[ $which ] ) ) ? trim( (string) $stored[ $which ] ) : '';
@@ -772,7 +774,7 @@ final class LDAE_Progression {
 					'{topic}'       => isset( $vars['topic'] ) ? (string) $vars['topic'] : '',
 					'{passed}'      => isset( $vars['passed'] ) ? (string) $vars['passed'] : '',
 					'{rounds_left}' => trim( $rounds ),
-				)
+				) + self::extra_placeholders( $vars )
 			);
 			if ( '' !== trim( $rounds ) && false === strpos( $custom, '{rounds_left}' ) ) {
 				$message .= $rounds;
@@ -781,6 +783,35 @@ final class LDAE_Progression {
 		$message = (string) apply_filters( 'ldae_chain_message', $message, $type, $which, $vars, '' !== $custom );
 		self::$built_messages[ $message ] = array( (string) $type, (string) $which ); // For message_style_vars() (1.0.29).
 		return $message;
+	}
+
+	/**
+	 * Placeholders beyond the chain ones (1.0.32, used by exam versions): every other key of
+	 * $vars becomes {key}.
+	 *
+	 * @param array $vars Placeholder values.
+	 * @return array<string,string>
+	 */
+	private static function extra_placeholders( array $vars ) {
+		$out = array();
+		foreach ( $vars as $name => $value ) {
+			if ( is_string( $name ) && is_scalar( $value ) && ! in_array( $name, array( 'quiz', 'next', 'lesson', 'topic', 'passed', 'rounds_left' ), true ) ) {
+				$out[ '{' . $name . '}' ] = (string) $value;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Remember which setting a message text belongs to, so its colours are applied when it is
+	 * shown (1.0.32; for messages changed by a filter after chain_message()).
+	 *
+	 * @param string $message Message text.
+	 * @param string $type    Message type ('lesson', 'topic', 'cross' or 'exam').
+	 * @param string $which   Message key.
+	 */
+	public static function remember_message( $message, $type, $which ) {
+		self::$built_messages[ (string) $message ] = array( (string) $type, (string) $which );
 	}
 
 	/**
@@ -1701,11 +1732,18 @@ final class LDAE_Progression {
 	/**
 	 * A diagram of the course structure a chain type works with, and what failing and passing
 	 * do, so administrators can pick the chain type that matches their course. Display only.
+	 * Collapsed until clicked (1.0.39).
 	 *
-	 * @param string $type 'lesson', 'topic' or 'cross'.
+	 * @param string $type 'lesson', 'topic', 'cross' or 'exam' (exam versions, 1.0.35).
 	 * @return string HTML (every text is escaped here).
 	 */
 	public static function structure_html( $type ) {
+		if ( 'exam' === $type ) {
+			return self::exam_structure_html();
+		}
+		if ( 'carry' === $type ) {
+			return self::carry_structure_html();
+		}
 		$quiz   = static function ( $n ) {
 			/* translators: %d: quiz number in the example */
 			return array( 'kind' => 'quiz', 'label' => sprintf( __( 'Quiz %d', 'quiz-answers-extender-bulk-import-for-learndash' ), $n ) );
@@ -1761,7 +1799,7 @@ final class LDAE_Progression {
 			'fail' => __( 'Fail', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'pass' => __( 'Pass', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
-		$html   = '<details class="ldae-structure ldae-structure--' . esc_attr( $type ) . '" open>';
+		$html   = '<details class="ldae-structure ldae-structure--' . esc_attr( $type ) . '">';
 		$html  .= '<summary class="ldae-structure__summary">' . esc_html__( 'How this chain works', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</summary>';
 		$html  .= '<div class="ldae-structure__body">';
 		$html  .= '<div class="ldae-structure__example"><p class="ldae-structure__intro">' . esc_html( $intro ) . '</p>';
@@ -1772,6 +1810,130 @@ final class LDAE_Progression {
 		}
 		$html .= '</ul></div>';
 		if ( '' !== $note ) {
+			$html .= '<p class="ldae-structure__note">' . esc_html( $note ) . '</p>';
+		}
+		return $html . '</details>';
+	}
+
+	/**
+	 * "How exam versions work" (1.0.35): the course structures exam versions support, what each
+	 * attempt does, and the structures that are not supported. Display only.
+	 *
+	 * @return string HTML (every text is escaped here).
+	 */
+	private static function exam_structure_html() {
+		$quiz   = static function ( $n ) {
+			/* translators: %d: exam version number in the example */
+			return array( 'kind' => 'quiz', 'label' => sprintf( __( 'Final Exam %d', 'quiz-answers-extender-bulk-import-for-learndash' ), $n ) );
+		};
+		$lesson = static function ( $label, array $children ) {
+			return array( 'kind' => 'lesson', 'label' => $label, 'children' => $children );
+		};
+		$topic  = static function ( $label, array $children = array() ) {
+			return array( 'kind' => 'topic', 'label' => $label, 'children' => $children );
+		};
+		/* translators: %d: version number in the example */
+		$proctor = __( 'Proctor Form Final Exam %d', 'quiz-answers-extender-bulk-import-for-learndash' );
+
+		$layouts = array(
+			array(
+				__( '1. All versions in one lesson (placed directly in it, or one per topic):', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				array( $lesson( __( 'Final Exam lesson', 'quiz-answers-extender-bulk-import-for-learndash' ), array( $quiz( 1 ), $quiz( 2 ), $quiz( 3 ) ) ) ),
+			),
+			array(
+				__( '2. Each version in its own lesson, with or without topics:', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				array(
+					$lesson( sprintf( $proctor, 1 ), array( $quiz( 1 ) ) ),
+					$lesson( sprintf( $proctor, 2 ), array( $topic( __( 'Instructions', 'quiz-answers-extender-bulk-import-for-learndash' ), array( $quiz( 2 ) ) ) ) ),
+				),
+			),
+			array(
+				__( '3. Versions placed directly in the course (no lesson):', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				array( $quiz( 1 ), $quiz( 2 ) ),
+			),
+		);
+		$rules   = array(
+			array( 'start', __( 'The first time the student opens any version (or its own lesson), one version is chosen at random. The other versions send them to theirs.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			array( 'fail', __( 'Attempts left → the next attempt is a different version they have not had yet, chosen at random, after the waiting period if one is set.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			array( 'lock', __( 'The last allowed attempt → the exam locks; every version sends the student to the course page until an administrator resets it in their profile.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			array( 'pass', __( 'Any version → the other versions (and their own lessons and topics) are completed; on to the step after the exam. The exam can\'t be taken again.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+		);
+		$labels  = array(
+			'start' => __( 'Start', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'fail'  => __( 'Fail', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'lock'  => __( 'Last fail', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'pass'  => __( 'Pass', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+		$notes   = array(
+			__( 'In every layout, give each version the same "Exam group" name in its "Exam versions" box. An exam needs at least two versions in the same course. Under Linear progression the student\'s version opens once the step before the exam is complete, without the other versions.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			__( 'A lesson belongs to a version only when that version is its only quiz (layout 2). A lesson that also holds other quizzes, or several versions, stays open to every student: only the version quizzes are controlled.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			__( 'Not supported: versions in different courses (each course has its own exam), a quiz that is part of a lesson, topic or cross-lesson quiz chain (chains take priority, so it is not used as a version). Avoid essay questions: attempts waiting for grading are not counted.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+
+		$html  = '<details class="ldae-structure ldae-structure--exam">';
+		$html .= '<summary class="ldae-structure__summary">' . esc_html__( 'How exam versions work', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</summary>';
+		$html .= '<div class="ldae-structure__body">';
+		$html .= '<div class="ldae-structure__example"><p class="ldae-structure__heading">' . esc_html__( 'Supported course structures', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';
+		foreach ( $layouts as $layout ) {
+			$html .= '<p class="ldae-structure__intro">' . esc_html( $layout[0] ) . '</p>' . self::structure_nodes( $layout[1] );
+		}
+		$html .= '</div><div><p class="ldae-structure__heading">' . esc_html__( 'What each attempt does', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p><ul class="ldae-structure__rules">';
+		foreach ( $rules as $rule ) {
+			$html .= '<li class="ldae-structure__rule ldae-structure__rule--' . esc_attr( $rule[0] ) . '"><span class="ldae-structure__badge">' . esc_html( $labels[ $rule[0] ] ) . '</span> <span>' . esc_html( $rule[1] ) . '</span></li>';
+		}
+		$html .= '</ul></div></div>';
+		foreach ( $notes as $note ) {
+			$html .= '<p class="ldae-structure__note">' . esc_html( $note ) . '</p>';
+		}
+		return $html . '</details>';
+	}
+
+	/**
+	 * "How carry-forward works" (1.0.36): a worked example of the rounds. Display only.
+	 *
+	 * @return string HTML (every text is escaped here).
+	 */
+	private static function carry_structure_html() {
+		$node  = static function ( $kind, $label, array $children = array() ) {
+			return array( 'kind' => $kind, 'label' => $label, 'children' => $children );
+		};
+		$tree  = array(
+			$node(
+				'quiz',
+				__( 'Chapter quiz: 20 questions, subset 10', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				array(
+					$node( 'topic', __( 'Round 1: 10 questions, 6 correct (6 of 10)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+					$node( 'topic', __( 'Round 2: 4 new questions, 1 correct (7 of 10)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+					$node( 'topic', __( 'Round 3: 3 new questions, 3 correct (10 of 10)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+				)
+			),
+		);
+		$rules = array(
+			array( 'start', __( 'Round 1 → the "Display subset of questions" number of questions, at random from the quiz\'s questions.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			array( 'fail', __( 'Not all correct → the correct answers are carried forward; the next round has only as many questions as are still needed, chosen from questions the student has not had yet.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			array( 'lock', __( 'Every question seen → questions answered incorrectly before come back, the ones given longest ago first. Questions answered correctly never come back.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			array( 'pass', __( 'All questions of a round correct → the required number is reached; LearnDash passes the quiz (passing score 100%) and the course goes on as usual.', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+		);
+		$labels = array(
+			'start' => __( 'Start', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'fail'  => __( 'Fail', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'lock'  => __( 'Bank used', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'pass'  => __( 'Pass', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+		$notes  = array(
+			__( 'Set up each quiz: questions in the quiz are the bank (at least three times the subset number is suggested); Custom Question Ordering > Random Order > "Display subset of questions" on; passing score 100%; "Statistics" on; then tick "Carry correct answers forward" in the quiz\'s box.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			__( 'Correct answers are kept until the student passes. Each round is a normal LearnDash attempt with its own score; the student\'s profile shows the running total and has a Reset. Essay questions are never put in the bank.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+		$html  = '<details class="ldae-structure ldae-structure--exam">';
+		$html .= '<summary class="ldae-structure__summary">' . esc_html__( 'How carry-forward works', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</summary>';
+		$html .= '<div class="ldae-structure__body"><div class="ldae-structure__example"><p class="ldae-structure__heading">' . esc_html__( 'Example', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';
+		$html .= self::structure_nodes( $tree ) . '</div>';
+		$html .= '<div><p class="ldae-structure__heading">' . esc_html__( 'What each round does', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p><ul class="ldae-structure__rules">';
+		foreach ( $rules as $rule ) {
+			$html .= '<li class="ldae-structure__rule ldae-structure__rule--' . esc_attr( $rule[0] ) . '"><span class="ldae-structure__badge">' . esc_html( $labels[ $rule[0] ] ) . '</span> <span>' . esc_html( $rule[1] ) . '</span></li>';
+		}
+		$html .= '</ul></div></div>';
+		foreach ( $notes as $note ) {
 			$html .= '<p class="ldae-structure__note">' . esc_html( $note ) . '</p>';
 		}
 		return $html . '</details>';
@@ -1983,6 +2145,32 @@ final class LDAE_Progression {
 			'topic_already_complete_after_pass' => __( 'Topic was already complete', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'topic_not_ready_after_pass'       => __( 'Topic could NOT be completed by LearnDash', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'topic_needs_assignment_after_pass' => __( 'Topic NOT completed: waiting for the assignment', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			// Exam versions (1.0.30).
+			'exam_version_assigned'            => __( 'Exam version chosen at random for the student', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_failed_next'                 => __( 'Exam failed: a different version was chosen for the next attempt', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_locked'                      => __( 'Exam failed on the last allowed attempt: exam locked', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_passed'                      => __( 'Exam passed', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_version_completed_after_pass' => __( 'Exam version completed because another version was passed', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_version_already_complete_after_pass' => __( 'Exam version was already complete', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_version_not_completed_after_pass' => __( 'Exam version could NOT be completed by LearnDash', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_attempt_ignored'             => __( 'Ignored: not the student\'s exam version', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_attempt_after_lock'          => __( 'Ignored: exam is locked (all attempts used)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_retake_after_pass'           => __( 'Ignored: attempt after the exam was passed (retakes closed)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_reset_by_admin'              => __( 'Exam reset by an administrator', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_attempt_too_early'           => __( 'Ignored: submitted during the waiting period after a failed attempt', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_round_started'              => __( 'Carry-forward quiz: new round of unseen questions chosen', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_round_reused'               => __( 'Carry-forward quiz: new round chosen; every question seen, so questions answered incorrectly before came back', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_round_failed'               => __( 'Carry-forward quiz: round not passed; correct answers carried forward', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_passed'                     => __( 'Carry-forward quiz: all required correct answers reached (passed)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_attempt_stale'              => __( 'Ignored: carry-forward attempt on an earlier set of questions', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_attempt_after_pass'         => __( 'Ignored: carry-forward quiz already passed', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_no_results'                 => __( 'Carry-forward quiz: no per-question results found (turn on quiz Statistics); nothing carried forward', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_quiz_completed'             => __( 'Carry-forward quiz marked complete by the plugin after the pass', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_quiz_not_completed'         => __( 'Carry-forward quiz could NOT be marked complete by LearnDash', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_already_complete'           => __( 'Carry-forward quiz already complete in LearnDash: counted as passed', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'carry_reset_by_admin'             => __( 'Carry-forward quiz reset by an administrator', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_wait_ended_by_admin'         => __( 'Waiting period before the next exam attempt ended by an administrator', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'exam_lesson_completed_after_pass' => __( 'Lesson of another exam version completed because the exam was passed', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
 		echo '<h2>' . esc_html__( 'Quiz chain activity', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</h2>';
 		echo '<p class="description">' . esc_html__( 'What the Quiz Answers Extender quiz chains did for this student (newest first). Shown to administrators only.', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';

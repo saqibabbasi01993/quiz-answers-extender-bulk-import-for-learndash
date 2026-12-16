@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Quiz Answers Extender & Bulk Import for LearnDash
  * Description:       Show an explanation for every answer option of LearnDash "Single Choice" questions on the quiz results "View Questions" review, and bulk import quiz questions from a CSV file.
- * Version:           1.0.4
+ * Version:           1.0.26
  * Requires at least: 5.6
  * Requires PHP:      7.4
  * Author:            Saqib K.
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LDAE_VERSION', '1.0.4' );
+define( 'LDAE_VERSION', '1.0.26' );
 define( 'LDAE_FILE', __FILE__ );
 define( 'LDAE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LDAE_URL', plugin_dir_url( __FILE__ ) );
@@ -73,9 +73,26 @@ function ldae_activation_check() {
 }
 
 require_once LDAE_PATH . 'includes/class-ldae-helpers.php';
+require_once LDAE_PATH . 'includes/class-ldae-settings.php';
+require_once LDAE_PATH . 'includes/class-ldae-quiz-settings.php';
+require_once LDAE_PATH . 'includes/class-ldae-progression.php';
+require_once LDAE_PATH . 'includes/class-ldae-topic-progression.php';
+require_once LDAE_PATH . 'includes/class-ldae-cross-progression.php';
 require_once LDAE_PATH . 'includes/class-ldae-admin-editor.php';
 require_once LDAE_PATH . 'includes/class-ldae-frontend.php';
 require_once LDAE_PATH . 'includes/class-ldae-importer.php';
+
+/**
+ * Version string for a plugin asset: plugin version plus the file's last-modified time, so
+ * browsers and caches always load an updated file, even when the plugin version is unchanged.
+ *
+ * @param string $relative Path relative to the plugin folder, e.g. 'assets/js/frontend.js'.
+ * @return string
+ */
+function ldae_asset_version( $relative ) {
+	$file = LDAE_PATH . ltrim( (string) $relative, '/' );
+	return LDAE_VERSION . ( is_readable( $file ) ? '.' . filemtime( $file ) : '' );
+}
 
 /**
  * Boot the plugin once all plugins are loaded (LearnDash defines LEARNDASH_VERSION).
@@ -86,6 +103,11 @@ function ldae_bootstrap() {
 		return;
 	}
 
+	LDAE_Settings::init();
+	LDAE_Quiz_Settings::init();
+	LDAE_Progression::init();
+	LDAE_Topic_Progression::init();
+	LDAE_Cross_Progression::init();
 	LDAE_Admin_Editor::init();
 	LDAE_Frontend::init();
 	LDAE_Importer::init();

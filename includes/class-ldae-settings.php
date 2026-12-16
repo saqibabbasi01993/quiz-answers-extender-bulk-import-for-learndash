@@ -1,0 +1,1101 @@
+<?php
+/**
+ * Plugin settings: one option (ldae_settings) registered through the WordPress Settings API,
+ * and the settings screen (LearnDash LMS > Quiz Answers Extender).
+ *
+ * Adding a setting
+ * ----------------
+ * Add one entry to fields() (or use the `ldae_settings_fields` filter from an add-on):
+ *
+ *     'my_new_setting' => array(
+ *         'section'     => 'quiz_feedback',  // Key from sections().
+ *         'type'        => 'toggle',         // Key from field_types().
+ *         'label'       => __( 'My new setting', 'quiz-answers-extender-bulk-import-for-learndash' ),
+ *         'description' => __( 'What it does.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+ *         'default'     => false,
+ *     ),
+ *
+ * Then read it anywhere with LDAE_Settings::get( 'my_new_setting' ) or
+ * LDAE_Settings::is_enabled( 'my_new_setting' ). Defaults, saving, sanitising and rendering
+ * all come from that entry. New sections go in sections(); new field types (select, number,
+ * text...) go in field_types() with a sanitize and a render callback.
+ *
+ * Optional keys:
+ *  - 'per_quiz' => true   Each quiz gets a "Use site default / ..." dropdown for this setting
+ *                         (quiz_label / quiz_options / quiz_description customise it).
+ *  - 'depends_on'         Toggle keys; the setting is dimmed while all of them are off
+ *                         ('depends_note' explains why).
+ *
+ * Per quiz: LDAE_Settings::for_quiz( $quiz_post_id ) returns the effective settings of a quiz
+ * (site defaults with that quiz's own choices applied). Frontend code should use it.
+ *
+ * @package LDAE
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Settings registry and settings page.
+ */
+final class LDAE_Settings {
+
+	/** Option holding every setting as array( key => value ). */
+	const OPTION = 'ldae_settings';
+
+	/** Settings API option group. */
+	const GROUP = 'ldae_settings';
+
+	/** Admin page slug. */
+	const PAGE_SLUG = 'ldae-settings';
+
+	/** Setting: show explanations on the results "View Questions" review. */
+	const END_OF_QUIZ = 'show_explanations_end_of_quiz';
+
+	/** Setting: show explanations after the student clicks "Check". */
+	const AFTER_CHECK = 'show_explanations_after_check';
+
+	/** Setting: which answer options get an explanation ("all" or "selected"). */
+	const EXPLANATION_SCOPE = 'explanation_display';
+
+	/** Setting: conditional progression for paired quizzes. */
+	const PROGRESSION = 'conditional_progression';
+
+	/** Setting: topic-based conditional progression (topic quiz chains in lessons). */
+	const TOPIC_PROGRESSION = 'topic_conditional_progression';
+
+	/** Setting: cross-lesson conditional progression (topic quizzes across lessons). */
+	const CROSS_PROGRESSION = 'cross_lesson_conditional_progression';
+
+	/** Setting: maximum rounds of a lesson quiz chain (0 = unlimited). */
+	const LESSON_MAX_CYCLES = 'lesson_chain_max_cycles';
+
+	/** Setting: maximum rounds of a topic quiz chain (0 = unlimited). */
+	const TOPIC_MAX_CYCLES = 'topic_chain_max_cycles';
+
+	/** Setting: maximum rounds of a cross-lesson quiz chain (0 = unlimited). */
+	const CROSS_MAX_CYCLES = 'cross_chain_max_cycles';
+
+	/** Setting: custom message shown to students when a quiz chain locks ('' = default message). */
+	const LOCKED_MESSAGE = 'chain_locked_message';
+
+	/** Setting: custom message when a passed cross-lesson chain has no rounds left for retakes ('' = default). */
+	const RETAKES_CLOSED_MESSAGE = 'chain_retakes_closed_message';
+
+	/** Setting: remove all plugin data when the plugin is deleted (read by uninstall.php). */
+	const DELETE_DATA = 'delete_data_on_uninstall';
+
+	/** Quiz post meta holding that quiz's own choices: array( quiz_field_key => option ). */
+	const QUIZ_META = '_ldae_quiz_settings';
+
+	/** Transient: whether any quiz turns on feedback through its own settings ("yes"/"no"). */
+	const OVERRIDES_TRANSIENT = 'ldae_quiz_overrides';
+
+	/**
+	 * Admin page hook suffix.
+	 *
+	 * @var string
+	 */
+	private static $hook_suffix = '';
+
+	/**
+	 * Parent menu the page was registered under.
+	 *
+	 * @var string
+	 */
+	private static $parent = '';
+
+	/**
+	 * Request cache of all().
+	 *
+	 * @var array|null
+	 */
+	private static $values = null;
+
+	/**
+	 * Request cache of for_quiz(), per quiz post ID.
+	 *
+	 * @var array
+	 */
+	private static $quiz_values = array();
+
+	/**
+	 * Register hooks.
+	 */
+	public static function init() {
+		add_action( 'admin_menu', array( __CLASS__, 'register_page' ), 1002 );
+		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
+		add_filter( 'option_page_capability_' . self::GROUP, array( __CLASS__, 'capability' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( LDAE_FILE ), array( __CLASS__, 'action_links' ), 20 );
+		add_action( 'add_option_' . self::OPTION, array( __CLASS__, 'flush' ) );
+		add_action( 'update_option_' . self::OPTION, array( __CLASS__, 'flush' ) );
+	}
+
+	/**
+	 * Capability required to change settings.
+	 *
+	 * @return string
+	 */
+	public static function capability() {
+		return (string) apply_filters( 'ldae_settings_capability', 'manage_options' );
+	}
+
+	// Registry.
+
+	/**
+	 * Setting sections, in display order.
+	 *
+	 * @return array<string,array> section_key => array( 'title' => string, 'description' => string )
+	 */
+	public static function sections() {
+		$sections = array(
+			'quiz_feedback' => array(
+				'title'       => __( 'Default quiz feedback', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'These defaults apply to every quiz, unless a quiz has its own choice in the "Answer explanations" box on its edit screen. Turn both switches off to keep LearnDash\'s standard behavior. LearnDash grading, results and course progress work the same either way.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			'progression'   => array(
+				'title'       => __( 'Conditional quiz progression', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Quiz chains decide where a student goes after passing or failing a quiz. There are three types, one for each way a course can be built: pick the one that matches where your quizzes are placed (see "How this chain works" under each switch). Each type has its own switch here and is then turned on per lesson in the lesson\'s edit screen. A lesson uses only one type: lesson and topic chains take priority over cross-lesson chains. Pass or fail always comes from LearnDash; real attempts and scores are never changed. Administrators are never restricted: they can open every lesson, topic and quiz, and their own attempts don\'t move any chain (test chains with a student account).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			'data'          => array(
+				'title'       => __( 'Plugin data', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'By default everything you set up is kept when the plugin is deleted, so deleting and re-installing (for example to update it) changes nothing: these settings, each quiz\'s own choices, lesson quiz chains, answer explanations and students\' chain progress.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+		);
+		return (array) apply_filters( 'ldae_settings_sections', $sections );
+	}
+
+	/**
+	 * Setting definitions, in display order.
+	 *
+	 * @return array<string,array> setting_key => definition (see the file header).
+	 */
+	public static function fields() {
+		$fields = array(
+			self::END_OF_QUIZ => array(
+				'section'     => 'quiz_feedback',
+				'type'        => 'toggle',
+				'label'       => __( 'Show answers and explanations at the end of the quiz', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'After the final submission, students click "View Questions" on the results screen and see the explanation under every answer option.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => true, // Behavior of every version before 1.0.5.
+			),
+			self::AFTER_CHECK => array(
+				'section'     => 'quiz_feedback',
+				'type'        => 'toggle',
+				'label'       => __( 'Show answers and explanations after each question', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'When a student clicks "Check", the explanation appears under every answer option of that question. Works on quizzes with the LearnDash option "Display results after each submitted answer" turned on, which adds the Check button.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => false, // New feature: off until an administrator turns it on.
+			),
+			self::EXPLANATION_SCOPE => array(
+				'section'     => 'quiz_feedback',
+				'type'        => 'radio',
+				'label'       => __( 'Explanations to show', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Applies to both the feedback after "Check" and the end-of-quiz review.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'options'     => array(
+					'selected' => array(
+						'label'       => __( 'Show explanation for the selected option only', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'description' => __( 'Only the answer the student chose gets an explanation.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+					'all'      => array(
+						'label'       => __( 'Show explanations for all options', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						'description' => __( 'Every answer option gets its explanation, correct and incorrect.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					),
+				),
+				'default'     => 'all', // Behavior of every earlier build.
+				'per_quiz'     => true,
+				'quiz_options' => array(
+					'selected' => __( 'Selected option only', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'all'      => __( 'All answer options', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'depends_on'   => array( self::END_OF_QUIZ, self::AFTER_CHECK ),
+				'depends_note' => __( 'Both feedback switches are off, so this only applies to quizzes that turn feedback on in their own settings.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::PROGRESSION       => array(
+				'section'     => 'progression',
+				'type'        => 'toggle',
+				'label'       => __( 'Use quiz chains in lessons', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Only lessons with their quiz chain switched on are affected. Works with Linear course progression; logged-in students only.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => false, // New feature: off until an administrator turns it on.
+				'structure'   => 'lesson', // Diagram of the course structure this chain type uses.
+			),
+			self::LESSON_MAX_CYCLES => array(
+				'section'      => 'progression',
+				'type'         => 'number',
+				'label'        => __( 'Maximum rounds per lesson quiz chain', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description'  => __( 'How many rounds a student gets: a round ends when they fail the last quiz of the chain. When they fail the last quiz of their final round, the chain locks: its quizzes can\'t be taken and nothing after it opens until an administrator resets the chain in the student\'s profile (Quiz chain activity). 0 = unlimited. Each lesson\'s chain box can override this with its own "Maximum rounds".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'      => 0,
+				'min'          => 0,
+				'max'          => 100,
+				'depends_on'   => array( self::PROGRESSION ),
+				'depends_note' => __( 'Turn on the setting above to use this limit.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::TOPIC_PROGRESSION => array(
+				'section'     => 'progression',
+				'type'        => 'toggle',
+				'label'       => __( 'Enable Topic-Based Conditional Quiz Progression', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Allow students to progress through topics and their associated quizzes within a lesson based on quiz results. If a student fails a quiz, they move to the next available topic. If they pass a quiz, the remaining topics and quizzes in that lesson are automatically marked as completed. Only lessons with "Treat this lesson\'s topic quizzes as a chain" switched on in their "Topic quiz chain" box are affected; logged-in students only.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => false, // New feature: off until an administrator turns it on.
+				'structure'   => 'topic', // Diagram of the course structure this chain type uses.
+			),
+			self::TOPIC_MAX_CYCLES => array(
+				'section'      => 'progression',
+				'type'         => 'number',
+				'label'        => __( 'Maximum rounds per topic quiz chain', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description'  => __( 'How many rounds a student gets: a round ends when they fail the last quiz of the chain (its last topic). When they fail the last quiz of their final round, the chain locks: its quizzes can\'t be taken and nothing after it opens until an administrator resets the chain in the student\'s profile (Quiz chain activity). 0 = unlimited. Each lesson\'s chain box can override this with its own "Maximum rounds".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'      => 0,
+				'min'          => 0,
+				'max'          => 100,
+				'depends_on'   => array( self::TOPIC_PROGRESSION ),
+				'depends_note' => __( 'Turn on the setting above to use this limit.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::CROSS_PROGRESSION => array(
+				'section'     => 'progression',
+				'type'        => 'toggle',
+				'label'       => __( 'Enable Cross-Lesson Conditional Quiz Progression', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Allow students to progress between lessons based on the results of quizzes assigned to their topics. Students who fail a quiz move to the next lesson in the sequence. After the last lesson, the progression loops back to the first lesson. Passing any quiz completes the remaining lessons, topics, and associated quizzes in the progression chain. A chain is a run of consecutive lessons with "Include this lesson in a cross-lesson quiz chain" switched on in their "Cross-lesson quiz chain" box; lessons using a lesson quiz chain or a topic quiz chain are never part of one. Logged-in students only.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => false, // New feature: off until an administrator turns it on.
+				'structure'   => 'cross', // Diagram of the course structure this chain type uses.
+			),
+			self::CROSS_MAX_CYCLES => array(
+				'section'      => 'progression',
+				'type'         => 'number',
+				'label'        => __( 'Maximum rounds per cross-lesson quiz chain', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description'  => __( 'How many rounds a student gets: a round ends when they fail the last quiz of the chain (its last lesson). When they fail the last quiz of their final round, the chain locks: its quizzes can\'t be taken and nothing after it opens until an administrator resets the chain in the student\'s profile (Quiz chain activity). Passing also uses a round: after passing, the chain\'s quizzes can be retaken only while rounds are left, and each retake uses one; with 1 round they close as soon as the chain is passed. 0 = unlimited. Each lesson\'s chain box can override this with its own "Maximum rounds".', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'      => 0,
+				'min'          => 0,
+				'max'          => 100,
+				'depends_on'   => array( self::CROSS_PROGRESSION ),
+				'depends_note' => __( 'Turn on the setting above to use this limit.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::LOCKED_MESSAGE    => array(
+				'section'      => 'progression',
+				'type'         => 'textarea',
+				'label'        => __( 'Locked quiz chain message (all rounds failed)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description'  => __( 'Shown to students when a lesson, topic or cross-lesson quiz chain locks because they failed all their rounds: on the quiz results screen and on the lesson they are sent to. Not used after a student passes (see the next setting). Use {rounds} for the number of rounds. Plain text; line breaks are kept. Leave empty to show the default message (shown greyed out in the box).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'      => '', // Empty = the built-in message.
+				'placeholder'  => __( 'You have used all {rounds} rounds for this quiz sequence without passing, so its quizzes are locked. Please contact your instructor to unlock it.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'rows'         => 4,
+				'maxlength'    => 1000,
+				'depends_on'   => array( self::PROGRESSION, self::TOPIC_PROGRESSION, self::CROSS_PROGRESSION ),
+				'depends_note' => __( 'Turn on a quiz chain setting above to use this message.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::RETAKES_CLOSED_MESSAGE => array(
+				'section'      => 'progression',
+				'type'         => 'textarea',
+				'label'        => __( 'Retakes closed message (passed, no rounds left)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description'  => __( 'Shown to students who already passed a cross-lesson quiz chain and have no rounds left, when they try to open or retake one of its quizzes: on the lesson they are sent to and on the quiz results screen. Plain text; line breaks are kept. Leave empty to show the default message (shown greyed out in the box).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'      => '', // Empty = the built-in message.
+				'placeholder'  => __( 'You have already passed this lesson sequence and have no rounds left, so its quizzes can\'t be retaken.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'rows'         => 3,
+				'maxlength'    => 1000,
+				'depends_on'   => array( self::CROSS_PROGRESSION ),
+				'depends_note' => __( 'Turn on cross-lesson conditional quiz progression to use this message.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::DELETE_DATA       => array(
+				'section'     => 'data',
+				'type'        => 'toggle',
+				'label'       => __( 'Delete all plugin data when the plugin is deleted', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Only turn this on if you want to remove the plugin for good. When it is on, deleting the plugin from the Plugins screen permanently removes all of the data listed above, including answer explanations. LearnDash quizzes, questions, attempts and scores are never touched.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => false, // Keep everything unless an administrator explicitly opts in.
+			),
+		);
+		return (array) apply_filters( 'ldae_settings_fields', $fields );
+	}
+
+	/**
+	 * Field types: how each type is sanitised and rendered.
+	 *
+	 * Sanitize callback: function( $value, array $field, string $key ) returns the stored value.
+	 * Render callback:   function( string $key, array $field, mixed $value ) prints the control.
+	 * label_for:         false for grouped controls (the group has its own legend).
+	 *
+	 * @return array<string,array>
+	 */
+	public static function field_types() {
+		$types = array(
+			'toggle' => array(
+				'sanitize' => array( __CLASS__, 'sanitize_toggle' ),
+				'render'   => array( __CLASS__, 'render_toggle' ),
+			),
+			'radio'  => array(
+				'sanitize'  => array( __CLASS__, 'sanitize_radio' ),
+				'render'    => array( __CLASS__, 'render_radio' ),
+				'label_for' => false,
+			),
+			'number' => array(
+				'sanitize' => array( __CLASS__, 'sanitize_number' ),
+				'render'   => array( __CLASS__, 'render_number' ),
+			),
+			'textarea' => array(
+				'sanitize' => array( __CLASS__, 'sanitize_textarea' ),
+				'render'   => array( __CLASS__, 'render_textarea' ),
+			),
+		);
+		return (array) apply_filters( 'ldae_settings_field_types', $types );
+	}
+
+	// Reading.
+
+	/**
+	 * Default value of every setting.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function defaults() {
+		$defaults = array();
+		foreach ( self::fields() as $key => $field ) {
+			$defaults[ $key ] = self::sanitize_value( $key, (array) $field, isset( $field['default'] ) ? $field['default'] : null );
+		}
+		return $defaults;
+	}
+
+	/**
+	 * All settings: stored values, with defaults for anything never saved.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function all() {
+		if ( null === self::$values ) {
+			$stored = get_option( self::OPTION, array() );
+			$stored = is_array( $stored ) ? $stored : array();
+			$values = $stored; // Keys this version does not know about are kept as they are.
+			foreach ( self::fields() as $key => $field ) {
+				$values[ $key ] = self::current_value( $key, (array) $field, $stored );
+			}
+			self::$values = $values;
+		}
+		return self::$values;
+	}
+
+	/**
+	 * One setting.
+	 *
+	 * @param string $key Setting key.
+	 * @return mixed Null for unknown keys.
+	 */
+	public static function get( $key ) {
+		$all   = self::all();
+		$value = array_key_exists( $key, $all ) ? $all[ $key ] : null;
+		return apply_filters( 'ldae_get_setting', $value, $key );
+	}
+
+	/**
+	 * Whether a toggle setting is on.
+	 *
+	 * @param string $key Setting key.
+	 * @return bool
+	 */
+	public static function is_enabled( $key ) {
+		return (bool) self::get( $key );
+	}
+
+	/**
+	 * Clear the request cache (after the option changes).
+	 */
+	public static function flush() {
+		self::$values      = null;
+		self::$quiz_values = array();
+		delete_transient( self::OVERRIDES_TRANSIENT );
+	}
+
+	// Per quiz.
+
+	/**
+	 * Settings a quiz can set for itself, in display order. Each is a dropdown whose first
+	 * choice ("Use site default") keeps the site-wide setting.
+	 *
+	 * Definition: 'label', 'description', 'options' (value => label), and either
+	 * 'setting' (the site setting it overrides one to one) or 'apply' + 'current' callbacks
+	 * (for a choice that sets several site settings at once, like "Feedback").
+	 *
+	 * @return array<string,array>
+	 */
+	public static function quiz_fields() {
+		$quiz_fields = array(
+			'feedback_mode' => array(
+				'label'       => __( 'Feedback', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( '"After each question" needs the LearnDash quiz option "Display results after each submitted answer", which adds the Check button.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'options'     => array(
+					'off'   => __( 'LearnDash default (no explanations)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'end'   => __( 'At the end of the quiz', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'check' => __( 'After each question', 'quiz-answers-extender-bulk-import-for-learndash' ),
+					'both'  => __( 'After each question and at the end', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				),
+				'apply'       => array( __CLASS__, 'apply_feedback_mode' ),
+				'current'     => array( __CLASS__, 'current_feedback_mode' ),
+			),
+		);
+
+		foreach ( self::fields() as $key => $field ) {
+			$field = (array) $field;
+			if ( empty( $field['per_quiz'] ) || isset( $quiz_fields[ $key ] ) ) {
+				continue;
+			}
+			$quiz_fields[ $key ] = array(
+				'label'       => isset( $field['quiz_label'] ) ? $field['quiz_label'] : ( isset( $field['label'] ) ? $field['label'] : $key ),
+				'description' => isset( $field['quiz_description'] ) ? $field['quiz_description'] : '',
+				'options'     => self::quiz_options_for( $field ),
+				'setting'     => $key,
+			);
+		}
+		return (array) apply_filters( 'ldae_quiz_fields', $quiz_fields );
+	}
+
+	/**
+	 * Dropdown choices of a per-quiz copy of a site setting.
+	 *
+	 * @param array $field Site setting definition.
+	 * @return array<string,string>
+	 */
+	private static function quiz_options_for( array $field ) {
+		if ( ! empty( $field['quiz_options'] ) ) {
+			$source = (array) $field['quiz_options'];
+		} elseif ( isset( $field['type'] ) && 'toggle' === $field['type'] ) {
+			$source = array(
+				'1' => __( 'On', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'0' => __( 'Off', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			);
+		} else {
+			$source = isset( $field['options'] ) ? (array) $field['options'] : array();
+		}
+		$options = array();
+		foreach ( $source as $value => $label ) {
+			$options[ (string) $value ] = is_array( $label ) ? ( isset( $label['label'] ) ? (string) $label['label'] : (string) $value ) : (string) $label;
+		}
+		return $options;
+	}
+
+	/**
+	 * "Feedback" choice: sets both feedback toggles.
+	 *
+	 * @param array  $values Settings.
+	 * @param string $choice off|end|check|both.
+	 * @return array
+	 */
+	public static function apply_feedback_mode( array $values, $choice ) {
+		$values[ self::END_OF_QUIZ ] = in_array( $choice, array( 'end', 'both' ), true ) ? 1 : 0;
+		$values[ self::AFTER_CHECK ] = in_array( $choice, array( 'check', 'both' ), true ) ? 1 : 0;
+		return $values;
+	}
+
+	/**
+	 * "Feedback" choice matching given settings.
+	 *
+	 * @param array $values Settings.
+	 * @return string
+	 */
+	public static function current_feedback_mode( array $values ) {
+		$end   = ! empty( $values[ self::END_OF_QUIZ ] );
+		$check = ! empty( $values[ self::AFTER_CHECK ] );
+		if ( $end && $check ) {
+			return 'both';
+		}
+		return $end ? 'end' : ( $check ? 'check' : 'off' );
+	}
+
+	/**
+	 * Choice of a quiz field that matches given settings (used for "Use site default (...)").
+	 *
+	 * @param array $quiz_field Quiz field definition.
+	 * @param array|null $values     Settings (site defaults when null).
+	 * @return string
+	 */
+	public static function quiz_field_current( array $quiz_field, $values = null ) {
+		$values = is_array( $values ) ? $values : self::all();
+		if ( isset( $quiz_field['current'] ) && is_callable( $quiz_field['current'] ) ) {
+			return (string) call_user_func( $quiz_field['current'], $values );
+		}
+		if ( isset( $quiz_field['setting'] ) && array_key_exists( $quiz_field['setting'], $values ) ) {
+			return (string) $values[ $quiz_field['setting'] ];
+		}
+		return '';
+	}
+
+	/**
+	 * A quiz's own choices, validated (unknown fields and choices are dropped).
+	 *
+	 * @param int $quiz_post_id Quiz post ID.
+	 * @return array<string,string>
+	 */
+	public static function quiz_overrides( $quiz_post_id ) {
+		$quiz_post_id = absint( $quiz_post_id );
+		return $quiz_post_id ? self::clean_overrides( get_post_meta( $quiz_post_id, self::QUIZ_META, true ) ) : array();
+	}
+
+	/**
+	 * Keep only valid quiz choices.
+	 *
+	 * @param mixed $raw Raw choices.
+	 * @return array<string,string>
+	 */
+	public static function clean_overrides( $raw ) {
+		$clean = array();
+		if ( ! is_array( $raw ) ) {
+			return $clean;
+		}
+		foreach ( self::quiz_fields() as $key => $quiz_field ) {
+			if ( ! isset( $raw[ $key ] ) || ! is_scalar( $raw[ $key ] ) ) {
+				continue;
+			}
+			$choice  = (string) $raw[ $key ];
+			$options = isset( $quiz_field['options'] ) ? array_map( 'strval', array_keys( (array) $quiz_field['options'] ) ) : array();
+			if ( '' !== $choice && in_array( $choice, $options, true ) ) {
+				$clean[ $key ] = $choice;
+			}
+		}
+		return $clean;
+	}
+
+	/**
+	 * Apply quiz choices to settings.
+	 *
+	 * @param array $values    Settings (site defaults).
+	 * @param array $overrides Valid quiz choices.
+	 * @return array
+	 */
+	public static function resolve( array $values, array $overrides ) {
+		$fields = self::fields();
+		foreach ( self::quiz_fields() as $key => $quiz_field ) {
+			if ( ! isset( $overrides[ $key ] ) ) {
+				continue;
+			}
+			$choice = (string) $overrides[ $key ];
+			if ( isset( $quiz_field['apply'] ) && is_callable( $quiz_field['apply'] ) ) {
+				$values = (array) call_user_func( $quiz_field['apply'], $values, $choice );
+			} elseif ( isset( $quiz_field['setting'], $fields[ $quiz_field['setting'] ] ) ) {
+				$values[ $quiz_field['setting'] ] = self::sanitize_value( $quiz_field['setting'], (array) $fields[ $quiz_field['setting'] ], $choice );
+			}
+		}
+		return $values;
+	}
+
+	/**
+	 * Effective settings of a quiz: site defaults with the quiz's own choices applied.
+	 *
+	 * @param int $quiz_post_id Quiz post ID (0 = site defaults).
+	 * @return array<string,mixed>
+	 */
+	public static function for_quiz( $quiz_post_id ) {
+		$quiz_post_id = absint( $quiz_post_id );
+		if ( ! isset( self::$quiz_values[ $quiz_post_id ] ) ) {
+			$values = self::all();
+			if ( $quiz_post_id ) {
+				$values = self::resolve( $values, self::quiz_overrides( $quiz_post_id ) );
+			}
+			self::$quiz_values[ $quiz_post_id ] = (array) apply_filters( 'ldae_quiz_settings', $values, $quiz_post_id );
+		}
+		return self::$quiz_values[ $quiz_post_id ];
+	}
+
+	/**
+	 * Whether a setting is on for a quiz.
+	 *
+	 * @param int    $quiz_post_id Quiz post ID.
+	 * @param string $key          Setting key.
+	 * @return bool
+	 */
+	public static function quiz_enabled( $quiz_post_id, $key ) {
+		$values = self::for_quiz( $quiz_post_id );
+		return ! empty( $values[ $key ] );
+	}
+
+	/**
+	 * Whether any quiz turns on feedback through its own settings. Lets the frontend stay
+	 * completely unloaded when feedback is off site-wide and no quiz turns it on.
+	 * Cached for a day; reset whenever site or quiz settings are saved.
+	 *
+	 * @return bool
+	 */
+	public static function quiz_overrides_enable_feedback() {
+		global $wpdb;
+		$flag = get_transient( self::OVERRIDES_TRANSIENT );
+		if ( false === $flag ) {
+			$flag = 'no';
+			$rows = $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", self::QUIZ_META ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$base = self::all();
+			foreach ( (array) $rows as $row ) {
+				$values = self::resolve( $base, self::clean_overrides( maybe_unserialize( $row ) ) );
+				if ( ! empty( $values[ self::END_OF_QUIZ ] ) || ! empty( $values[ self::AFTER_CHECK ] ) ) {
+					$flag = 'yes';
+					break;
+				}
+			}
+			set_transient( self::OVERRIDES_TRANSIENT, $flag, DAY_IN_SECONDS );
+		}
+		return 'yes' === $flag;
+	}
+
+	// Saving.
+
+	/**
+	 * Register the option, sections and fields with the Settings API.
+	 */
+	public static function register_settings() {
+		register_setting(
+			self::GROUP,
+			self::OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( __CLASS__, 'sanitize' ),
+				'default'           => array(),
+				'show_in_rest'      => false,
+			)
+		);
+
+		$sections = self::sections();
+		$types    = self::field_types();
+		foreach ( $sections as $section_key => $section ) {
+			add_settings_section(
+				self::section_id( $section_key ),
+				isset( $section['title'] ) ? (string) $section['title'] : '',
+				array( __CLASS__, 'render_section' ),
+				self::PAGE_SLUG,
+				array(
+					'before_section' => '<div class="ldae-settings-card">',
+					'after_section'  => '</div>',
+				)
+			);
+		}
+
+		foreach ( self::fields() as $key => $field ) {
+			$field = (array) $field;
+			if ( empty( $field['section'] ) || ! isset( $sections[ $field['section'] ] ) ) {
+				continue;
+			}
+			$type = isset( $field['type'] ) ? (string) $field['type'] : 'text';
+			$args = array(
+				'class' => 'ldae-settings-row ldae-settings-row--' . sanitize_html_class( $type ),
+				'key'   => $key,
+				'field' => $field,
+			);
+			if ( ! isset( $types[ $type ]['label_for'] ) || false !== $types[ $type ]['label_for'] ) {
+				$args['label_for'] = self::field_id( $key );
+			}
+			add_settings_field(
+				$key,
+				isset( $field['label'] ) ? esc_html( $field['label'] ) : esc_html( $key ),
+				array( __CLASS__, 'render_field' ),
+				self::PAGE_SLUG,
+				self::section_id( $field['section'] ),
+				$args
+			);
+		}
+	}
+
+	/**
+	 * Sanitise a submitted settings array.
+	 *
+	 * Only registered settings are accepted. A setting missing from the submission keeps its
+	 * current value, so a screen (or a future tab) that shows only some settings never resets
+	 * the others. Rendered toggles always submit "0" or "1", so switching one off is saved.
+	 *
+	 * @param mixed $input Submitted value.
+	 * @return array
+	 */
+	public static function sanitize( $input ) {
+		$input  = is_array( $input ) ? $input : array();
+		$stored = get_option( self::OPTION, array() );
+		$clean  = is_array( $stored ) ? $stored : array();
+
+		foreach ( self::fields() as $key => $field ) {
+			$field = (array) $field;
+			if ( array_key_exists( $key, $input ) ) {
+				$clean[ $key ] = self::sanitize_value( $key, $field, $input[ $key ] );
+			} else {
+				$clean[ $key ] = self::current_value( $key, $field, $clean );
+			}
+		}
+		return $clean;
+	}
+
+	/**
+	 * Sanitise one value with its field type.
+	 *
+	 * @param string $key   Setting key.
+	 * @param array  $field Definition.
+	 * @param mixed  $value Raw value.
+	 * @return mixed
+	 */
+	private static function sanitize_value( $key, array $field, $value ) {
+		$types = self::field_types();
+		$type  = isset( $field['type'] ) ? (string) $field['type'] : '';
+		if ( isset( $types[ $type ]['sanitize'] ) && is_callable( $types[ $type ]['sanitize'] ) ) {
+			return call_user_func( $types[ $type ]['sanitize'], $value, $field, $key );
+		}
+		return is_scalar( $value ) ? sanitize_text_field( (string) $value ) : '';
+	}
+
+	/**
+	 * Stored value of a setting, or its default.
+	 *
+	 * @param string $key    Setting key.
+	 * @param array  $field  Definition.
+	 * @param array  $stored Stored option.
+	 * @return mixed
+	 */
+	private static function current_value( $key, array $field, array $stored ) {
+		$raw = array_key_exists( $key, $stored ) ? $stored[ $key ] : ( isset( $field['default'] ) ? $field['default'] : null );
+		return self::sanitize_value( $key, $field, $raw );
+	}
+
+	/**
+	 * Toggle: stored as 1 or 0.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return int
+	 */
+	public static function sanitize_toggle( $value ) {
+		if ( is_string( $value ) ) {
+			$value = strtolower( trim( $value ) );
+		}
+		return in_array( $value, array( true, 1, '1', 'on', 'yes', 'true' ), true ) ? 1 : 0;
+	}
+
+	/**
+	 * Radio: one of the field's option keys; anything else falls back to the default.
+	 *
+	 * @param mixed $value Raw value.
+	 * @param array $field Definition (needs 'options').
+	 * @return string
+	 */
+	public static function sanitize_radio( $value, array $field = array() ) {
+		$options = isset( $field['options'] ) ? array_map( 'strval', array_keys( (array) $field['options'] ) ) : array();
+		if ( is_scalar( $value ) && in_array( (string) $value, $options, true ) ) {
+			return (string) $value;
+		}
+		$default = isset( $field['default'] ) && is_scalar( $field['default'] ) ? (string) $field['default'] : '';
+		if ( in_array( $default, $options, true ) ) {
+			return $default;
+		}
+		return $options ? $options[0] : '';
+	}
+
+	/**
+	 * Number: a whole number within the field's 'min' / 'max' (default when not a number).
+	 *
+	 * @param mixed $value Raw value.
+	 * @param array $field Definition ('min', 'max', 'default').
+	 * @return int
+	 */
+	public static function sanitize_number( $value, array $field = array() ) {
+		$default = isset( $field['default'] ) ? (int) $field['default'] : 0;
+		if ( is_string( $value ) ) {
+			$value = trim( $value );
+		}
+		if ( ! is_numeric( $value ) ) {
+			return $default;
+		}
+		$value = (int) floor( (float) $value );
+		if ( isset( $field['min'] ) && $value < (int) $field['min'] ) {
+			$value = (int) $field['min'];
+		}
+		if ( isset( $field['max'] ) && $value > (int) $field['max'] ) {
+			$value = (int) $field['max'];
+		}
+		return $value;
+	}
+
+	/**
+	 * Textarea: plain text (tags stripped, line breaks kept), trimmed and cut to the field's
+	 * 'maxlength'. Anything that is not text becomes ''.
+	 *
+	 * @param mixed $value Raw value.
+	 * @param array $field Definition ('maxlength').
+	 * @return string
+	 */
+	public static function sanitize_textarea( $value, array $field = array() ) {
+		if ( ! is_scalar( $value ) ) {
+			return '';
+		}
+		$value = trim( sanitize_textarea_field( (string) $value ) );
+		$max   = isset( $field['maxlength'] ) ? (int) $field['maxlength'] : 0;
+		if ( $max > 0 ) {
+			$value = function_exists( 'mb_substr' ) ? mb_substr( $value, 0, $max, 'UTF-8' ) : substr( $value, 0, $max );
+		}
+		return $value;
+	}
+
+	// Screen.
+
+	/**
+	 * Register the settings page under LearnDash LMS (Settings menu as a fallback).
+	 */
+	public static function register_page() {
+		global $admin_page_hooks;
+		self::$parent = isset( $admin_page_hooks['learndash-lms'] ) ? 'learndash-lms' : 'options-general.php';
+
+		self::$hook_suffix = (string) add_submenu_page(
+			self::$parent,
+			__( 'Quiz Answers Extender Settings', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			__( 'Quiz Answers Extender', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			self::capability(),
+			self::PAGE_SLUG,
+			array( __CLASS__, 'render_page' )
+		);
+	}
+
+	/**
+	 * Styles for the settings screen only.
+	 *
+	 * @param string $hook Admin page hook.
+	 */
+	public static function enqueue( $hook ) {
+		if ( '' !== self::$hook_suffix && self::$hook_suffix === $hook ) {
+			wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), ldae_asset_version( 'assets/css/admin.css' ) );
+			wp_enqueue_script( 'ldae-admin-settings', LDAE_URL . 'assets/js/admin-settings.js', array(), ldae_asset_version( 'assets/js/admin-settings.js' ), true );
+		}
+	}
+
+	/**
+	 * Settings URL.
+	 *
+	 * @return string
+	 */
+	public static function url() {
+		return admin_url( 'admin.php?page=' . self::PAGE_SLUG );
+	}
+
+	/**
+	 * "Settings" link on the Plugins screen.
+	 *
+	 * @param array $links Links.
+	 * @return array
+	 */
+	public static function action_links( $links ) {
+		if ( current_user_can( self::capability() ) ) {
+			array_unshift( $links, '<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'Settings', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</a>' );
+		}
+		return $links;
+	}
+
+	/**
+	 * Render the settings page.
+	 */
+	public static function render_page() {
+		if ( ! current_user_can( self::capability() ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'quiz-answers-extender-bulk-import-for-learndash' ) );
+		}
+		$import_url = menu_page_url( 'ldae-csv-import', false );
+		?>
+		<div class="wrap ldae-settings">
+			<div class="ldae-settings__header">
+				<h1><?php esc_html_e( 'Quiz Answers Extender Settings', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></h1>
+				<span class="ldae-settings__version">
+					<?php
+					/* translators: %s: plugin version */
+					echo esc_html( sprintf( __( 'Version %s', 'quiz-answers-extender-bulk-import-for-learndash' ), LDAE_VERSION ) );
+					?>
+				</span>
+			</div>
+			<p class="ldae-settings__intro">
+				<?php esc_html_e( 'Set how answer explanations work on LearnDash quizzes. Each quiz can also choose its own feedback in the "Answer explanations" box on its edit screen. Explanations themselves are written per answer in the question editor or imported from CSV.', 'quiz-answers-extender-bulk-import-for-learndash' ); ?>
+				<?php if ( $import_url ) : ?>
+					<a href="<?php echo esc_url( $import_url ); ?>"><?php esc_html_e( 'Import questions from CSV', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></a>
+				<?php endif; ?>
+			</p>
+			<hr class="wp-header-end" />
+			<?php
+			// WordPress prints these itself on pages under Settings; elsewhere print them here.
+			if ( 'options-general.php' !== self::$parent ) {
+				settings_errors();
+			}
+			?>
+
+			<form method="post" action="<?php echo esc_url( admin_url( 'options.php' ) ); ?>" class="ldae-settings__form">
+				<?php
+				settings_fields( self::GROUP );
+				do_settings_sections( self::PAGE_SLUG );
+				submit_button( __( 'Save settings', 'quiz-answers-extender-bulk-import-for-learndash' ) );
+				?>
+			</form>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Section intro text.
+	 *
+	 * @param array $args Section args from the Settings API (id, title, callback).
+	 */
+	public static function render_section( $args ) {
+		$sections = self::sections();
+		$key      = substr( (string) $args['id'], strlen( self::section_id( '' ) ) );
+		if ( ! empty( $sections[ $key ]['description'] ) ) {
+			echo '<p class="ldae-settings__section-description">' . esc_html( $sections[ $key ]['description'] ) . '</p>';
+		}
+	}
+
+	/**
+	 * Render one field with its type's renderer.
+	 *
+	 * @param array $args Field args (key, field).
+	 */
+	public static function render_field( $args ) {
+		$key   = (string) $args['key'];
+		$field = (array) $args['field'];
+		$types = self::field_types();
+		$type  = isset( $field['type'] ) ? (string) $field['type'] : '';
+		if ( ! isset( $types[ $type ]['render'] ) || ! is_callable( $types[ $type ]['render'] ) ) {
+			return;
+		}
+		$depends = ! empty( $field['depends_on'] ) ? array_map( array( __CLASS__, 'field_id' ), (array) $field['depends_on'] ) : array();
+		if ( $depends ) {
+			// admin-settings.js dims the row while every listed toggle is off.
+			echo '<div class="ldae-field" data-ldae-depends="' . esc_attr( implode( ',', $depends ) ) . '">';
+		}
+		call_user_func( $types[ $type ]['render'], $key, $field, self::get( $key ) );
+		if ( ! empty( $field['structure'] ) && method_exists( 'LDAE_Progression', 'structure_html' ) ) {
+			// Diagram of the course structure the setting works with. Escaped inside structure_html().
+			echo LDAE_Progression::structure_html( (string) $field['structure'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+		if ( $depends ) {
+			if ( ! empty( $field['depends_note'] ) ) {
+				echo '<p class="ldae-field__note" hidden>' . esc_html( $field['depends_note'] ) . '</p>';
+			}
+			echo '</div>';
+		}
+	}
+
+	/**
+	 * Toggle switch: a real checkbox (keyboard and screen-reader friendly) styled as a switch.
+	 * The hidden input sends "0" when the box is unchecked.
+	 *
+	 * @param string $key   Setting key.
+	 * @param array  $field Definition.
+	 * @param mixed  $value Current value.
+	 */
+	public static function render_toggle( $key, array $field, $value ) {
+		$id          = self::field_id( $key );
+		$name        = self::OPTION . '[' . $key . ']';
+		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
+
+		printf( '<input type="hidden" name="%s" value="0" />', esc_attr( $name ) );
+		echo '<label class="ldae-toggle">';
+		printf(
+			'<input type="checkbox" class="ldae-toggle__input" id="%1$s" name="%2$s" value="1" role="switch"%3$s%4$s />',
+			esc_attr( $id ),
+			esc_attr( $name ),
+			checked( (bool) $value, true, false ) ? ' checked="checked"' : '',
+			'' !== $description ? ' aria-describedby="' . esc_attr( $id . '-description' ) . '"' : ''
+		);
+		echo '<span class="ldae-toggle__track" aria-hidden="true"><span class="ldae-toggle__thumb"></span></span>';
+		echo '<span class="ldae-toggle__state ldae-toggle__state--on" aria-hidden="true">' . esc_html__( 'On', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
+		echo '<span class="ldae-toggle__state ldae-toggle__state--off" aria-hidden="true">' . esc_html__( 'Off', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
+		echo '</label>';
+		if ( '' !== $description ) {
+			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
+		}
+	}
+
+	/**
+	 * Radio group: one choice per option, each with an optional hint.
+	 *
+	 * @param string $key   Setting key.
+	 * @param array  $field Definition ('options' => key => label string or array( 'label', 'description' )).
+	 * @param mixed  $value Current value.
+	 */
+	public static function render_radio( $key, array $field, $value ) {
+		$id          = self::field_id( $key );
+		$name        = self::OPTION . '[' . $key . ']';
+		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
+		$options     = isset( $field['options'] ) ? (array) $field['options'] : array();
+
+		printf(
+			'<fieldset class="ldae-choice" id="%1$s"%2$s><legend class="screen-reader-text">%3$s</legend>',
+			esc_attr( $id ),
+			'' !== $description ? ' aria-describedby="' . esc_attr( $id . '-description' ) . '"' : '',
+			esc_html( isset( $field['label'] ) ? $field['label'] : $key )
+		);
+		foreach ( $options as $option => $option_def ) {
+			$option     = (string) $option;
+			$option_def = is_array( $option_def ) ? $option_def : array( 'label' => (string) $option_def );
+			$option_id  = $id . '-' . sanitize_html_class( $option );
+			echo '<label class="ldae-choice__option" for="' . esc_attr( $option_id ) . '">';
+			printf(
+				'<input type="radio" id="%1$s" name="%2$s" value="%3$s"%4$s />',
+				esc_attr( $option_id ),
+				esc_attr( $name ),
+				esc_attr( $option ),
+				checked( (string) $value, $option, false ) ? ' checked="checked"' : ''
+			);
+			echo '<span class="ldae-choice__text"><span class="ldae-choice__label">' . esc_html( isset( $option_def['label'] ) ? $option_def['label'] : $option ) . '</span>';
+			if ( ! empty( $option_def['description'] ) ) {
+				echo ' <span class="ldae-choice__hint">' . esc_html( $option_def['description'] ) . '</span>'; // Leading space keeps the text apart without styles.
+			}
+			echo '</span></label>';
+		}
+		echo '</fieldset>';
+		if ( '' !== $description ) {
+			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
+		}
+	}
+
+	/**
+	 * Number input.
+	 *
+	 * @param string $key   Setting key.
+	 * @param array  $field Definition ('min', 'max').
+	 * @param mixed  $value Current value.
+	 */
+	public static function render_number( $key, array $field, $value ) {
+		$id          = self::field_id( $key );
+		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
+		printf(
+			'<input type="number" class="small-text" id="%1$s" name="%2$s" value="%3$d" step="1"%4$s%5$s%6$s />',
+			esc_attr( $id ),
+			esc_attr( self::OPTION . '[' . $key . ']' ),
+			(int) $value,
+			isset( $field['min'] ) ? ' min="' . (int) $field['min'] . '"' : '',
+			isset( $field['max'] ) ? ' max="' . (int) $field['max'] . '"' : '',
+			'' !== $description ? ' aria-describedby="' . esc_attr( $id . '-description' ) . '"' : ''
+		);
+		if ( '' !== $description ) {
+			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
+		}
+	}
+
+	/**
+	 * Textarea.
+	 *
+	 * @param string $key   Setting key.
+	 * @param array  $field Definition ('rows', 'maxlength', 'placeholder').
+	 * @param mixed  $value Current value.
+	 */
+	public static function render_textarea( $key, array $field, $value ) {
+		$id          = self::field_id( $key );
+		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
+		printf(
+			'<textarea class="large-text" id="%1$s" name="%2$s" rows="%3$s"%4$s%5$s%6$s>%7$s</textarea>',
+			esc_attr( $id ),
+			esc_attr( self::OPTION . '[' . $key . ']' ),
+			esc_attr( (string) ( isset( $field['rows'] ) ? max( 2, (int) $field['rows'] ) : 4 ) ),
+			! empty( $field['maxlength'] ) ? ' maxlength="' . (int) $field['maxlength'] . '"' : '',
+			! empty( $field['placeholder'] ) ? ' placeholder="' . esc_attr( (string) $field['placeholder'] ) . '"' : '',
+			'' !== $description ? ' aria-describedby="' . esc_attr( $id . '-description' ) . '"' : '',
+			esc_textarea( is_scalar( $value ) ? (string) $value : '' )
+		);
+		if ( '' !== $description ) {
+			printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $id . '-description' ), esc_html( $description ) );
+		}
+	}
+
+	/**
+	 * Settings API section ID.
+	 *
+	 * @param string $section_key Section key.
+	 * @return string
+	 */
+	private static function section_id( $section_key ) {
+		return 'ldae_section_' . $section_key;
+	}
+
+	/**
+	 * HTML ID of a field.
+	 *
+	 * @param string $key Setting key.
+	 * @return string
+	 */
+	private static function field_id( $key ) {
+		return 'ldae-setting-' . sanitize_html_class( str_replace( '_', '-', $key ) );
+	}
+}

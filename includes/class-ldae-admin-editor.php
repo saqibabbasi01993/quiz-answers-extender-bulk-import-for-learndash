@@ -151,8 +151,8 @@ final class LDAE_Admin_Editor {
 	 * @param string $answer_type Answer type if known.
 	 */
 	private static function enqueue_editor_assets( array $saved, $answer_type ) {
-		wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), LDAE_VERSION );
-		wp_enqueue_script( 'ldae-question-editor', LDAE_URL . 'assets/js/admin-question-editor.js', array( 'jquery' ), LDAE_VERSION, true );
+		wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), ldae_asset_version( 'assets/css/admin.css' ) );
+		wp_enqueue_script( 'ldae-question-editor', LDAE_URL . 'assets/js/admin-question-editor.js', array( 'jquery' ), ldae_asset_version( 'assets/js/admin-question-editor.js' ), true );
 
 		// Explanations as a dense list (index => text) so JS can map row N -> list[N].
 		$list = array();
@@ -309,8 +309,8 @@ final class LDAE_Admin_Editor {
 		}
 		$question_ids = LDAE_Helpers::get_quiz_question_ids( $post->ID );
 
-		wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), LDAE_VERSION );
-		wp_enqueue_script( 'ldae-quiz-builder', LDAE_URL . 'assets/js/admin-quiz-builder.js', array( 'jquery' ), LDAE_VERSION, true );
+		wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), ldae_asset_version( 'assets/css/admin.css' ) );
+		wp_enqueue_script( 'ldae-quiz-builder', LDAE_URL . 'assets/js/admin-quiz-builder.js', array( 'jquery' ), ldae_asset_version( 'assets/js/admin-quiz-builder.js' ), true );
 
 		wp_localize_script(
 			'ldae-quiz-builder',

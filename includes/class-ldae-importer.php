@@ -84,7 +84,7 @@ final class LDAE_Importer {
 	 */
 	public static function enqueue( $hook ) {
 		if ( '' !== self::$hook_suffix && self::$hook_suffix === $hook ) {
-			wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), LDAE_VERSION );
+			wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), ldae_asset_version( 'assets/css/admin.css' ) );
 		}
 	}
 

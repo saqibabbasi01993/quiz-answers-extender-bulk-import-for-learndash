@@ -47,3 +47,271 @@
 #ldae-fallback label { display: block; margin-bottom: 4px; }
 #ldae-fallback textarea { font-style: italic; }
 .ldae-fallback__correct { color: #008a20; font-weight: 600; }
+
+/* Settings page (LearnDash LMS > Quiz Answers Extender) */
+.ldae-settings { max-width: 960px; }
+.ldae-settings__header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+}
+.ldae-settings__header h1 { margin-right: 0; }
+.ldae-settings__version {
+	padding: 2px 8px;
+	border: 1px solid #c3c4c7;
+	border-radius: 2px;
+	background: #fff;
+	color: #50575e;
+	font-size: 12px;
+	line-height: 1.6;
+}
+.ldae-settings__intro {
+	max-width: 720px;
+	margin: 4px 0 16px;
+	color: #50575e;
+}
+.ldae-settings-card {
+	margin: 0 0 20px;
+	padding: 4px 24px 6px;
+	border: 1px solid #c3c4c7;
+	background: #fff;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+.ldae-settings-card > h2 {
+	margin: 18px 0 4px;
+	font-size: 15px;
+}
+.ldae-settings__section-description {
+	max-width: 720px;
+	margin: 0 0 4px;
+	color: #50575e;
+}
+.ldae-settings-card .form-table { margin-top: 4px; }
+.ldae-settings-card .form-table tr + tr { border-top: 1px solid #f0f0f1; }
+.ldae-settings-card .form-table th {
+	width: 38%;
+	padding: 20px 24px 20px 0;
+	line-height: 1.5;
+}
+.ldae-settings-card .form-table td { padding: 18px 0; }
+.ldae-settings-card .form-table td .description { max-width: 520px; margin-top: 8px; }
+
+/* Toggle switch: a real checkbox drawn as a switch. */
+.ldae-toggle {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	cursor: pointer;
+}
+.ldae-toggle__input {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 1;
+	width: 44px;
+	height: 24px;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+.ldae-toggle__track {
+	position: relative;
+	flex: 0 0 auto;
+	width: 44px;
+	height: 24px;
+	border-radius: 12px;
+	background: #8c8f94;
+	transition: background-color 0.15s ease;
+}
+.ldae-toggle__thumb {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+	transition: transform 0.15s ease;
+}
+.ldae-toggle__input:checked + .ldae-toggle__track { background: var(--wp-admin-theme-color, #2271b1); }
+.ldae-toggle__input:checked + .ldae-toggle__track .ldae-toggle__thumb { transform: translateX(20px); }
+.ldae-toggle__input:focus-visible + .ldae-toggle__track {
+	box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--wp-admin-theme-color, #2271b1);
+}
+.ldae-toggle__state { font-weight: 600; color: #50575e; }
+.ldae-toggle__state--on { display: none; color: #1d2327; }
+.ldae-toggle__input:checked ~ .ldae-toggle__state--on { display: inline; }
+.ldae-toggle__input:checked ~ .ldae-toggle__state--off { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+	.ldae-toggle__track,
+	.ldae-toggle__thumb { transition: none; }
+}
+
+@media screen and (max-width: 782px) {
+	.ldae-settings-card { padding: 4px 16px 6px; }
+	.ldae-settings-card .form-table th { width: auto; padding: 16px 0 8px; }
+	.ldae-settings-card .form-table td { padding: 0 0 16px; }
+}
+
+/* Radio group (e.g. "Explanations to show") */
+.ldae-choice {
+	display: grid;
+	gap: 8px;
+	max-width: 520px;
+}
+.ldae-choice__option {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 12px;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	background: #fff;
+	cursor: pointer;
+}
+.ldae-choice__option:hover { border-color: #8c8f94; }
+.ldae-choice__option:has(input:checked) {
+	border-color: var(--wp-admin-theme-color, #2271b1);
+	box-shadow: 0 0 0 1px var(--wp-admin-theme-color, #2271b1);
+}
+.ldae-choice__option input[type="radio"] { margin: 2px 0 0; flex: 0 0 auto; }
+.ldae-choice__text { display: flex; flex-direction: column; gap: 2px; }
+.ldae-choice__label { font-weight: 600; color: #1d2327; }
+.ldae-choice__hint { color: #50575e; }
+
+/* Settings that depend on toggles: dimmed while those toggles are off. */
+.ldae-settings .ldae-is-inactive th,
+.ldae-settings .ldae-is-inactive .ldae-choice,
+.ldae-settings .ldae-is-inactive .ldae-field > .description { opacity: 0.55; }
+.ldae-field__note {
+	max-width: 520px;
+	margin: 10px 0 0;
+	padding: 6px 10px;
+	border-left: 3px solid #dba617;
+	background: #fcf9e8;
+	color: #1d2327;
+}
+
+/* Quiz edit screen: "Answer explanations" box */
+.ldae-quiz-settings__field { margin: 0 0 14px; }
+.ldae-quiz-settings__field label { display: block; margin-bottom: 4px; font-weight: 600; }
+.ldae-quiz-settings__field select { width: 100%; max-width: 100%; }
+.ldae-quiz-settings__field .description { margin-top: 4px; }
+.ldae-quiz-settings__link { margin: 0; }
+
+/* Quiz box: conditional progression pair */
+.ldae-quiz-settings__pair { padding-top: 12px; border-top: 1px solid #f0f0f1; }
+.ldae-quiz-settings__pair .ldae-field__note { margin-top: 8px; }
+
+/* Quiz box heading and lesson "Quiz chain" box */
+.ldae-quiz-settings__heading { display: block; margin-bottom: 4px; font-weight: 600; }
+.ldae-chain-box .ldae-toggle { align-items: flex-start; }
+.ldae-chain-box .ldae-toggle__track { margin-top: 1px; }
+.ldae-chain-box__label { font-weight: 600; line-height: 1.4; }
+.ldae-chain-box .description { margin: 8px 0; }
+.ldae-chain-box__heading { margin: 10px 0 4px; font-weight: 600; }
+.ldae-chain-box__list { margin: 0 0 8px 18px; }
+.ldae-chain-box__list li { margin-bottom: 2px; }
+
+/* Lesson chain boxes: "Maximum rounds" (1.0.20). */
+.ldae-chain-box__rounds {
+	margin: 12px 0 4px;
+}
+
+.ldae-chain-box__rounds label {
+	display: block;
+	margin-bottom: 4px;
+	font-weight: 600;
+}
+
+/* "How this chain works": example course structure of a chain type (settings page, lesson boxes). */
+.ldae-structure {
+	max-width: 620px;
+	margin: 12px 0 4px;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	background: #fff;
+}
+.ldae-structure__summary {
+	padding: 8px 12px;
+	font-weight: 600;
+	color: #1d2327;
+	cursor: pointer;
+}
+.ldae-structure[open] .ldae-structure__summary { border-bottom: 1px solid #f0f0f1; }
+.ldae-structure__body {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: 12px 20px;
+	padding: 10px 12px 12px;
+}
+.ldae-structure__intro { margin: 0 0 6px; color: #50575e; }
+
+/* Tree with connector lines. */
+.ldae-structure__tree,
+.ldae-structure__tree ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.ldae-structure__tree ul { margin-left: 9px; padding-left: 14px; border-left: 1px solid #c3c4c7; }
+.ldae-structure__tree li { position: relative; margin: 4px 0; }
+.ldae-structure__tree ul > li::before {
+	content: "";
+	position: absolute;
+	top: 0.8em;
+	left: -14px;
+	width: 11px;
+	border-top: 1px solid #c3c4c7;
+}
+.ldae-structure__tree ul > li:last-child::after {
+	/* Stop the vertical line at the last child. */
+	content: "";
+	position: absolute;
+	top: calc(0.8em + 1px);
+	bottom: -4px;
+	left: -15px;
+	border-left: 3px solid #fff;
+}
+.ldae-structure__node {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 8px 1px 4px;
+	border-radius: 3px;
+	line-height: 1.6;
+}
+.ldae-structure__node .dashicons { width: 16px; height: 16px; font-size: 16px; }
+.ldae-structure__node--lesson { font-weight: 600; background: #f0f6fc; color: #0a4b78; }
+.ldae-structure__node--topic { background: #f6f7f7; color: #1d2327; }
+.ldae-structure__node--quiz { background: #fcf9e8; color: #6b4f00; font-weight: 600; }
+
+/* What failing and passing do. */
+.ldae-structure__rules { margin: 0; padding: 0; list-style: none; }
+.ldae-structure__rule { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; }
+.ldae-structure__badge {
+	flex: 0 0 auto;
+	min-width: 34px;
+	padding: 0 6px;
+	border-radius: 3px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
+	text-align: center;
+	text-transform: uppercase;
+}
+.ldae-structure__rule--fail .ldae-structure__badge { background: #fcf0f1; color: #8a2424; }
+.ldae-structure__rule--pass .ldae-structure__badge { background: #edfaef; color: #00450c; }
+.ldae-structure__note {
+	margin: 0;
+	padding: 8px 12px 10px;
+	border-top: 1px solid #f0f0f1;
+	color: #50575e;
+}
+
+/* Narrow lesson sidebar boxes: one column. */
+.ldae-chain-box .ldae-structure__body { grid-template-columns: 1fr; }

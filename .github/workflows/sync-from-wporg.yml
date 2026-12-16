@@ -1,0 +1,103 @@
+name: Sync WordPress.org releases to GitHub
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours (UTC)
+  workflow_dispatch:          # adds a "Run workflow" button
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wporg-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      SLUG: quiz-answers-extender-bulk-import-for-learndash
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq subversion rsync zip
+
+      - name: Sync new releases from SVN
+        run: |
+          set -euo pipefail
+
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          SVN_URL="https://plugins.svn.wordpress.org/${SLUG}"
+          BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+          git fetch --tags --quiet
+
+          # All SVN tags, oldest -> newest
+          mapfile -t TAGS < <(svn ls "${SVN_URL}/tags/" | sed 's#/$##' | sort -V)
+
+          if [ ${#TAGS[@]} -eq 0 ]; then
+            echo "No tags found in SVN. Nothing to sync."
+            exit 0
+          fi
+
+          for TAG in "${TAGS[@]}"; do
+            # Skip versions already on GitHub
+            if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              continue
+            fi
+
+            echo "::group::Syncing version ${TAG}"
+            TMP="$(mktemp -d)"
+            svn export --quiet --force "${SVN_URL}/tags/${TAG}" "${TMP}/${SLUG}"
+
+            # Mirror the plugin files; keep GitHub-only files
+            rsync -a --delete \
+              --exclude='.git/' \
+              --exclude='.github/' \
+              --exclude='README.md' \
+              "${TMP}/${SLUG}/" ./
+
+            # Stage first so NEW files are detected too
+            git add -A
+            if git diff --cached --quiet; then
+              echo "No file changes for ${TAG}; tagging current commit."
+            else
+              git commit -q -m "Release ${TAG} (synced from WordPress.org SVN)"
+            fi
+
+            git tag -a "${TAG}" -m "Version ${TAG}"
+            git push -q origin "${BRANCH}"
+            git push -q origin "refs/tags/${TAG}"
+
+            # Installable zip
+            (cd "${TMP}" && zip -rq "${SLUG}.zip" "${SLUG}")
+
+            # Changelog for this version from readme.txt (fallback: link)
+            NOTES="$(awk -v v="${TAG}" '
+              tolower($0) ~ /^== *changelog *==/ { inlog=1; next }
+              inlog && /^== / { exit }
+              inlog && $0 ~ "^= *v?" v " *(=|-|\\()" { f=1; next }
+              f && /^= / { exit }
+              f { print }
+            ' "${TMP}/${SLUG}/readme.txt" 2>/dev/null || true)"
+            if [ -z "${NOTES//[[:space:]]/}" ]; then
+              NOTES="See changelog: https://wordpress.org/plugins/${SLUG}/#developers"
+            fi
+
+            gh release create "${TAG}" "${TMP}/${SLUG}.zip" \
+              --title "Version ${TAG}" \
+              --notes "${NOTES}" \
+              --verify-tag
+
+            rm -rf "${TMP}"
+            echo "::endgroup::"
+          done
+
+          echo "Sync complete."

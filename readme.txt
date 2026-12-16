@@ -4,7 +4,7 @@ Tags: learndash, quiz, explanation, csv import, lms
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.28
+Stable tag: 1.0.29
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -251,6 +251,10 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 
 == Changelog ==
 
+= 1.0.29 =
+* New: color options for every pass and fail message and page notice of each quiz chain type. In LearnDash LMS > Quiz Answers Extender > Conditional quiz progression, each message box in "Lesson / Topic / Cross-lesson quiz chain messages" now has a text color, a background color and an accent color (left border, icon and button), with a live preview. Each picker starts on the built-in color of that message, and its "Default" button goes back to it. Colors apply on the quiz results screen and on lesson, topic and quiz page notices. Only colors you change are saved, so nothing changes for students until you pick a different color.
+* New: `ldae_chain_message_colors` and `ldae_chain_message_style_vars` filters.
+
 = 1.0.28 =
 * New: the page notices of every quiz chain type can be edited too, in the same "... quiz chain messages" settings (under "Notices on lesson, topic and quiz pages"): the notice on the next topic or lesson after a fail (topic and cross-lesson chains), on the lesson, first topic or first lesson when a new round starts, on the student's current quiz, topic or lesson when they try to open another one, on the current lesson when they try to open a lesson after a cross-lesson chain, and on a quiz that was completed by passing another quiz of the chain. New placeholders {topic} and {passed}. Empty boxes keep the built-in notices, so nothing changes until you enter a message. Buttons and links are unchanged.
 
@@ -372,6 +376,9 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.0.29 =
+Adds text, background and accent color options for every quiz chain pass/fail message and page notice. Nothing changes for students until you pick a color.
 
 = 1.0.28 =
 Adds editable page notices (after a fail, new round, current step, completed quiz) for lesson, topic and cross-lesson quiz chains. Nothing changes for students until you enter a message.

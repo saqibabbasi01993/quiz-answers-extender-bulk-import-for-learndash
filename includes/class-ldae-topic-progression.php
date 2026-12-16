@@ -1140,7 +1140,7 @@ final class LDAE_Topic_Progression {
 		if ( ! $ctx || ! $ctx['is_quiz'] ) {
 			wp_send_json_success( $none );
 		}
-		wp_send_json_success( self::status_data( $user_id, $quiz_id, $ctx ) );
+		wp_send_json_success( LDAE_Progression::with_message_colors( self::status_data( $user_id, $quiz_id, $ctx ) ) );
 	}
 
 	/**

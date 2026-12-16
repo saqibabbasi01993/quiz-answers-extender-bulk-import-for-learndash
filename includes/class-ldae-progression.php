@@ -90,6 +90,14 @@ final class LDAE_Progression {
 	const NONCE = 'ldae_progression';
 
 	/**
+	 * Chain messages built in this request (1.0.29): array( message text => array( type, key ) ),
+	 * so the notice or results answer showing a message can apply that message's colours.
+	 *
+	 * @var array<string,array>
+	 */
+	private static $built_messages = array();
+
+	/**
 	 * Attempts waiting for shutdown processing.
 	 *
 	 * @var array
@@ -770,7 +778,143 @@ final class LDAE_Progression {
 				$message .= $rounds;
 			}
 		}
-		return (string) apply_filters( 'ldae_chain_message', $message, $type, $which, $vars, '' !== $custom );
+		$message = (string) apply_filters( 'ldae_chain_message', $message, $type, $which, $vars, '' !== $custom );
+		self::$built_messages[ $message ] = array( (string) $type, (string) $which ); // For message_style_vars() (1.0.29).
+		return $message;
+	}
+
+	/**
+	 * CSS custom properties of a chain message's own colours (1.0.29), for the notice showing it.
+	 * Empty when the message has no custom colours (or was not built by chain_message()), so the
+	 * notice keeps its built-in colours exactly as before.
+	 *
+	 * @param string $message Message text, as returned by chain_message().
+	 * @param string $kind    Notice style (next|retry|lesson|skip|locked|info): picks the icon.
+	 * @return array<string,string> CSS property => value.
+	 */
+	public static function message_style_vars( $message, $kind ) {
+		$message = (string) $message;
+		if ( '' === $message || ! isset( self::$built_messages[ $message ] ) ) {
+			return array();
+		}
+		list( $type, $which ) = self::$built_messages[ $message ];
+		$colors               = LDAE_Settings::message_colors( $type, $which );
+		$vars                 = array();
+		if ( ! empty( $colors['text'] ) ) {
+			$vars['--ldae-notice-text'] = $colors['text'];
+		}
+		if ( ! empty( $colors['background'] ) ) {
+			$vars['--ldae-notice-bg'] = $colors['background'];
+		}
+		if ( ! empty( $colors['accent'] ) ) {
+			$accent                             = $colors['accent'];
+			$vars['--ldae-notice-accent']       = $accent;
+			$vars['--ldae-notice-border']       = self::mix_color( $accent, '#ffffff', 0.65 );
+			$vars['--ldae-notice-button']       = $accent;
+			$vars['--ldae-notice-button-hover'] = self::mix_color( $accent, '#000000', 0.2 );
+			$icon                               = self::notice_icon( $kind, $accent );
+			if ( '' !== $icon ) {
+				$vars['--ldae-notice-icon'] = $icon;
+			}
+		}
+		return (array) apply_filters( 'ldae_chain_message_style_vars', $vars, $message, $kind, $type, $which );
+	}
+
+	/**
+	 * Inline style attribute value from message_style_vars() ('' when there is nothing to set).
+	 *
+	 * @param string $message Message text.
+	 * @param string $kind    Notice style.
+	 * @return string
+	 */
+	public static function message_style( $message, $kind ) {
+		$css = '';
+		foreach ( self::message_style_vars( $message, $kind ) as $property => $value ) {
+			$css .= $property . ':' . $value . ';';
+		}
+		return $css;
+	}
+
+	/**
+	 * A results-screen answer with the colours of its message added as "colors" (1.0.29);
+	 * progression.js sets them on the notice. Answers without custom colours are unchanged.
+	 *
+	 * @param mixed $data Status answer.
+	 * @return mixed
+	 */
+	public static function with_message_colors( $data ) {
+		if ( is_array( $data ) && ! empty( $data['message'] ) && ! empty( $data['action'] ) ) {
+			$vars = self::message_style_vars( (string) $data['message'], (string) $data['action'] );
+			if ( $vars ) {
+				$data['colors'] = $vars;
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * Mix two '#rrggbb' / '#rgb' colours.
+	 *
+	 * @param string $color  Base colour.
+	 * @param string $with   Colour mixed in.
+	 * @param float  $amount Share of $with (0..1).
+	 * @return string '#rrggbb'.
+	 */
+	private static function mix_color( $color, $with, $amount ) {
+		$a = self::rgb( $color );
+		$b = self::rgb( $with );
+		$out = '#';
+		for ( $i = 0; $i < 3; $i++ ) {
+			$out .= sprintf( '%02x', (int) round( $a[ $i ] * ( 1 - $amount ) + $b[ $i ] * $amount ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * RGB values of a hex colour.
+	 *
+	 * @param string $hex '#rrggbb' or '#rgb'.
+	 * @return int[]
+	 */
+	private static function rgb( $hex ) {
+		$hex = ltrim( (string) $hex, '#' );
+		if ( 3 === strlen( $hex ) ) {
+			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+		}
+		if ( ! preg_match( '/^[0-9a-fA-F]{6}$/', $hex ) ) {
+			return array( 0, 0, 0 );
+		}
+		return array( hexdec( substr( $hex, 0, 2 ) ), hexdec( substr( $hex, 2, 2 ) ), hexdec( substr( $hex, 4, 2 ) ) );
+	}
+
+	/**
+	 * The notice style's icon (same shapes as assets/css/frontend.css) in a given colour.
+	 *
+	 * @param string $kind  Notice style.
+	 * @param string $color Hex colour.
+	 * @return string CSS url() value, '' for styles without an icon.
+	 */
+	private static function notice_icon( $kind, $color ) {
+		$fill = '%23' . ltrim( (string) $color, '#' );
+		switch ( $kind ) {
+			case 'next':
+			case 'retry':
+				$svg = "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='{$fill}'/%3E%3Cpath d='M8 8l8 8M16 8l-8 8' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E";
+				break;
+			case 'lesson':
+			case 'skip':
+				$svg = "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='{$fill}'/%3E%3Cpath d='M7 12.5l3.2 3.2L17 9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
+				break;
+			case 'locked':
+				$svg = "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='{$fill}'/%3E%3Cpath d='M12 6.5v7' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='17.3' r='1.5' fill='%23fff'/%3E%3C/svg%3E";
+				break;
+			case 'info':
+				$svg = "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='{$fill}'/%3E%3Ccircle cx='12' cy='7.2' r='1.5' fill='%23fff'/%3E%3Cpath d='M12 10.8v6.5' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E";
+				break;
+			default:
+				return '';
+		}
+		return 'url("data:image/svg+xml,' . $svg . '")';
 	}
 
 	/**
@@ -1409,7 +1553,8 @@ final class LDAE_Progression {
 	 * @return string
 	 */
 	public static function notice_html( $message, $button, $url, $kind ) {
-		return '<div class="ldae-progress-notice ldae-progress-notice--' . esc_attr( $kind ) . '" role="status"><p>' . esc_html( $message ) . '</p>'
+		$style = self::message_style( $message, $kind ); // Custom colours of the message (1.0.29); '' = built-in colours.
+		return '<div class="ldae-progress-notice ldae-progress-notice--' . esc_attr( $kind ) . '"' . ( '' !== $style ? ' style="' . esc_attr( $style ) . '"' : '' ) . ' role="status"><p>' . esc_html( $message ) . '</p>'
 			. ( $url ? '<p><a class="ldae-progress-notice__button" href="' . esc_url( $url ) . '">' . esc_html( $button ) . '</a></p>' : '' )
 			. '</div>';
 	}
@@ -1548,7 +1693,7 @@ final class LDAE_Progression {
 			default:
 				$data = $none;
 		}
-		wp_send_json_success( $data );
+		wp_send_json_success( self::with_message_colors( $data ) );
 	}
 
 	// Structure diagrams (settings page and lesson chain boxes).

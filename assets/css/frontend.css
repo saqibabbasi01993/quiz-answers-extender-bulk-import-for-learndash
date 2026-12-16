@@ -148,7 +148,9 @@
 /* Conditional progression notices (results screen, lesson, quiz pages).
  * Colours follow the usual status meanings: red = failed, green = passed, amber = warning,
  * blue = information. Each kind also has its own icon, so colour is not the only signal.
- * All text and button colours meet WCAG AA contrast. */
+ * All text and button colours meet WCAG AA contrast.
+ * 1.0.29: each chain message can set its own colours in the settings; they arrive as inline
+ * custom properties (--ldae-notice-text, -bg, -accent, -border, -button, -button-hover, -icon). */
 .ldae-progress-notice {
 	--ldae-notice-accent: #475467;
 	--ldae-notice-bg: #f8fafc;
@@ -192,7 +194,7 @@
 	--ldae-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23d92d20'/%3E%3Cpath d='M8 8l8 8M16 8l-8 8' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 .ldae-progress-notice--next > p:first-child,
-.ldae-progress-notice--retry > p:first-child { color: #912018; }
+.ldae-progress-notice--retry > p:first-child { color: var(--ldae-notice-text, #912018); }
 
 /* Passed: lesson complete, or other quizzes completed for the student. */
 .ldae-progress-notice--lesson,
@@ -205,7 +207,7 @@
 	--ldae-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23079455'/%3E%3Cpath d='M7 12.5l3.2 3.2L17 9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .ldae-progress-notice--lesson > p:first-child,
-.ldae-progress-notice--skip > p:first-child { color: #085d3a; }
+.ldae-progress-notice--skip > p:first-child { color: var(--ldae-notice-text, #085d3a); }
 
 /* Warning: an attempt on a quiz that is locked in this round. */
 .ldae-progress-notice--locked {
@@ -214,7 +216,7 @@
 	--ldae-notice-border: #fedf89;
 	--ldae-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23dc6803'/%3E%3Cpath d='M12 6.5v7' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='17.3' r='1.5' fill='%23fff'/%3E%3C/svg%3E");
 }
-.ldae-progress-notice--locked > p:first-child { color: #93370d; }
+.ldae-progress-notice--locked > p:first-child { color: var(--ldae-notice-text, #93370d); }
 
 /* Information: "This is your current quiz". */
 .ldae-progress-notice--info {
@@ -223,7 +225,7 @@
 	--ldae-notice-border: #b2ddff;
 	--ldae-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%231570ef'/%3E%3Ccircle cx='12' cy='7.2' r='1.5' fill='%23fff'/%3E%3Cpath d='M12 10.8v6.5' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
-.ldae-progress-notice--info > p:first-child { color: #1849a9; }
+.ldae-progress-notice--info > p:first-child { color: var(--ldae-notice-text, #1849a9); }
 
 .ldae-progress-notice__button {
 	display: inline-block;

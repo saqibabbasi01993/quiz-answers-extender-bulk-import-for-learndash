@@ -343,3 +343,51 @@
 	color: #1d2327;
 }
 .ldae-messages__item + .ldae-messages__heading { margin-top: 18px; }
+
+/* Message colours (1.0.29): colour pickers and preview under each chain message. */
+.ldae-message-colors {
+	margin-top: 8px;
+	padding: 10px 12px;
+	border: 1px dashed #dcdcde;
+	border-radius: 4px;
+	background: #fcfcfc;
+}
+.ldae-message-colors__pickers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 18px;
+	align-items: flex-start;
+}
+.ldae-message-colors__picker { min-width: 0; }
+.ldae-message-colors__label {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 12px;
+	color: #50575e;
+}
+.ldae-message-colors .wp-picker-container { position: relative; }
+.ldae-message-colors .wp-picker-holder { position: absolute; z-index: 100; }
+.ldae-message-colors__preview {
+	box-sizing: border-box;
+	margin-top: 10px;
+	padding: 10px 14px;
+	border: 1px solid #d0d5dd;
+	border-left-width: 4px;
+	border-radius: 6px;
+	background: #f8fafc;
+	color: #101828;
+	font-weight: 500;
+	line-height: 1.5;
+}
+.ldae-message-colors__preview-text { display: block; white-space: pre-line; }
+.ldae-message-colors__preview-button {
+	display: inline-block;
+	margin-top: 8px;
+	padding: 4px 12px;
+	border-radius: 4px;
+	background: #1f2937;
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+}
+.ldae-settings-card .form-table td .ldae-message-colors__hint { margin-top: 6px; }

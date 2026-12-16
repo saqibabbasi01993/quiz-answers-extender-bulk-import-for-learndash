@@ -83,6 +83,14 @@
 		var box = document.createElement('div');
 		box.className = 'ldae-progress-notice ldae-progress-notice--' + data.action;
 		box.setAttribute('role', 'status');
+		if (data.colors && typeof data.colors === 'object') {
+			// Custom colours of this message (Settings > Conditional quiz progression), as CSS custom properties.
+			Object.keys(data.colors).forEach(function (prop) {
+				if (prop.indexOf('--ldae-notice-') === 0) {
+					box.style.setProperty(prop, String(data.colors[prop]));
+				}
+			});
+		}
 
 		var p = document.createElement('p');
 		p.textContent = data.message || '';

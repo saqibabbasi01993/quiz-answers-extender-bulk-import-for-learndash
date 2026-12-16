@@ -84,6 +84,18 @@ final class LDAE_Settings {
 	/** Setting: custom pass / fail messages of cross-lesson quiz chains (array; '' entries = default message). */
 	const CROSS_MESSAGES = 'cross_chain_messages';
 
+	/** Setting (1.0.29): colours of lesson quiz chain messages and notices (array; '' entries = built-in colour). */
+	const LESSON_COLORS = 'lesson_chain_message_colors';
+
+	/** Setting (1.0.29): colours of topic quiz chain messages and notices (array; '' entries = built-in colour). */
+	const TOPIC_COLORS = 'topic_chain_message_colors';
+
+	/** Setting (1.0.29): colours of cross-lesson quiz chain messages and notices (array; '' entries = built-in colour). */
+	const CROSS_COLORS = 'cross_chain_message_colors';
+
+	/** Colour parts each message can set (1.0.29). */
+	const COLOR_PARTS = array( 'text', 'background', 'accent' );
+
 	/** Setting: custom message shown to students when a quiz chain locks ('' = default message). */
 	const LOCKED_MESSAGE = 'chain_locked_message';
 
@@ -303,6 +315,11 @@ final class LDAE_Settings {
 				'depends_on'   => array( self::CROSS_PROGRESSION ),
 				'depends_note' => __( 'Turn on cross-lesson conditional quiz progression to use this message.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
+			// Colours of the chain messages (1.0.29). No section: they are rendered inside the
+			// matching "... quiz chain messages" panel, next to each message box.
+			self::LESSON_COLORS     => self::chain_colors_field( 'lesson' ),
+			self::TOPIC_COLORS      => self::chain_colors_field( 'topic' ),
+			self::CROSS_COLORS      => self::chain_colors_field( 'cross' ),
 			self::DELETE_DATA       => array(
 				'section'     => 'data',
 				'type'        => 'toggle',
@@ -345,6 +362,11 @@ final class LDAE_Settings {
 			'messages' => array(
 				'sanitize'  => array( __CLASS__, 'sanitize_messages' ),
 				'render'    => array( __CLASS__, 'render_messages' ),
+				'label_for' => false,
+			),
+			'message_colors' => array(
+				'sanitize'  => array( __CLASS__, 'sanitize_message_colors' ),
+				'render'    => '__return_null', // Rendered by render_messages() of the matching messages setting.
 				'label_for' => false,
 			),
 		);
@@ -397,7 +419,7 @@ final class LDAE_Settings {
 				$restart = __( 'Fail message (last quiz: back to the lesson for a new round)', 'quiz-answers-extender-bulk-import-for-learndash' );
 		}
 
-		return array(
+		$messages_field = array(
 			'section'      => 'progression',
 			'type'         => 'messages',
 			'label'        => $label,
@@ -405,6 +427,8 @@ final class LDAE_Settings {
 			'summary'      => __( 'Edit pass and fail messages and page notices', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'default'      => array(),
 			'maxlength'    => 1000,
+			'chain_type'   => $type,
+			'colors'       => self::colors_key( $type ),
 			'messages'     => array(
 				'pass'         => array(
 					'heading'     => __( 'Quiz results screen', 'quiz-answers-extender-bulk-import-for-learndash' ),
@@ -431,6 +455,110 @@ final class LDAE_Settings {
 			'depends_on'   => array( $depends_on ),
 			'depends_note' => __( 'Turn on the setting above to use these messages.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 		);
+
+		// Notice style each message is shown with (for the colour preview's built-in colours).
+		foreach ( $messages_field['messages'] as $message_key => $def ) {
+			$messages_field['messages'][ $message_key ]['kind'] = self::message_kind( $type, $message_key );
+		}
+		return $messages_field;
+	}
+
+	/**
+	 * Setting key of a chain type's message colours (1.0.29).
+	 *
+	 * @param string $type 'lesson', 'topic' or 'cross'.
+	 * @return string
+	 */
+	public static function colors_key( $type ) {
+		switch ( $type ) {
+			case 'topic':
+				return self::TOPIC_COLORS;
+			case 'cross':
+				return self::CROSS_COLORS;
+			default:
+				return self::LESSON_COLORS;
+		}
+	}
+
+	/**
+	 * Definition of a chain type's message colours setting (1.0.29): one text, background and
+	 * accent colour per message of the chain type's 'messages' setting. Empty = built-in colour.
+	 *
+	 * @param string $type 'lesson', 'topic' or 'cross'.
+	 * @return array
+	 */
+	private static function chain_colors_field( $type ) {
+		return array(
+			'type'       => 'message_colors',
+			'label'      => __( 'Message colors', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'default'    => array(),
+			'chain_type' => $type,
+		);
+	}
+
+	/**
+	 * Notice style (CSS modifier) a chain message is normally shown with. Used for the built-in
+	 * colours in the settings preview; the frontend always uses the real style of the notice.
+	 *
+	 * @param string $type        'lesson', 'topic' or 'cross'.
+	 * @param string $message_key Message key.
+	 * @return string next|retry|lesson|skip|locked|info
+	 */
+	public static function message_kind( $type, $message_key ) {
+		$kinds = array(
+			'pass'           => 'lesson',
+			'pass_partial'   => 'skip',
+			'fail_next'      => 'next',
+			'fail_last'      => 'retry',
+			'notice_next'    => 'lesson' === $type ? 'retry' : 'info',
+			'notice_retry'   => 'retry',
+			'notice_order'   => 'info',
+			'notice_blocked' => 'locked',
+			'notice_skipped' => 'skip',
+		);
+		return isset( $kinds[ $message_key ] ) ? $kinds[ $message_key ] : 'info';
+	}
+
+	/**
+	 * Built-in colours of a notice style, as in assets/css/frontend.css (1.0.29).
+	 *
+	 * @param string $kind next|retry|lesson|skip|locked|info.
+	 * @return array{text:string,background:string,accent:string}
+	 */
+	public static function kind_colors( $kind ) {
+		switch ( $kind ) {
+			case 'next':
+			case 'retry':
+				return array( 'text' => '#912018', 'background' => '#fef3f2', 'accent' => '#d92d20' );
+			case 'lesson':
+			case 'skip':
+				return array( 'text' => '#085d3a', 'background' => '#ecfdf3', 'accent' => '#079455' );
+			case 'locked':
+				return array( 'text' => '#93370d', 'background' => '#fffaeb', 'accent' => '#dc6803' );
+			case 'info':
+				return array( 'text' => '#1849a9', 'background' => '#eff8ff', 'accent' => '#1570ef' );
+		}
+		return array( 'text' => '#101828', 'background' => '#f8fafc', 'accent' => '#475467' );
+	}
+
+	/**
+	 * Custom colours of one chain message (1.0.29): only the parts the administrator set.
+	 *
+	 * @param string $type        'lesson', 'topic' or 'cross'.
+	 * @param string $message_key Message key ('pass', 'fail_next', 'notice_order'...).
+	 * @return array<string,string> part (text|background|accent) => '#rrggbb'.
+	 */
+	public static function message_colors( $type, $message_key ) {
+		$stored = self::get( self::colors_key( $type ) );
+		$colors = ( is_array( $stored ) && isset( $stored[ $message_key ] ) && is_array( $stored[ $message_key ] ) ) ? $stored[ $message_key ] : array();
+		$clean  = array();
+		foreach ( self::COLOR_PARTS as $part ) {
+			$hex = isset( $colors[ $part ] ) ? self::sanitize_color( $colors[ $part ] ) : '';
+			if ( '' !== $hex ) {
+				$clean[ $part ] = $hex;
+			}
+		}
+		return (array) apply_filters( 'ldae_chain_message_colors', $clean, $type, $message_key );
 	}
 
 	/**
@@ -1016,6 +1144,78 @@ final class LDAE_Settings {
 		return $clean;
 	}
 
+	/**
+	 * One colour: '#rrggbb' (or '#rgb'), or '' when empty or not a colour.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string
+	 */
+	public static function sanitize_color( $value ) {
+		if ( ! is_scalar( $value ) ) {
+			return '';
+		}
+		$value = strtolower( trim( (string) $value ) );
+		if ( '' !== $value && '#' !== $value[0] ) {
+			$value = '#' . $value;
+		}
+		return preg_match( '/^#([0-9a-f]{3}){1,2}$/', $value ) ? $value : '';
+	}
+
+	/**
+	 * A colour as '#rrggbb' (expands '#rgb'), for comparing colours.
+	 *
+	 * @param string $hex Valid colour.
+	 * @return string
+	 */
+	private static function full_hex( $hex ) {
+		$hex = strtolower( ltrim( (string) $hex, '#' ) );
+		if ( 3 === strlen( $hex ) ) {
+			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+		}
+		return '#' . $hex;
+	}
+
+	/**
+	 * Message colours: array( message key => array( text|background|accent => colour ) ), for
+	 * the message keys of the chain type's 'messages' setting. Empty colours are dropped.
+	 *
+	 * @param mixed $value Raw value.
+	 * @param array $field Definition ('chain_type').
+	 * @return array<string,array<string,string>>
+	 */
+	public static function sanitize_message_colors( $value, array $field = array() ) {
+		$value    = is_array( $value ) ? $value : array();
+		$type     = isset( $field['chain_type'] ) ? (string) $field['chain_type'] : 'lesson';
+		$messages = self::chain_message_keys( $type );
+		$clean    = array();
+		foreach ( $messages as $message_key ) {
+			if ( ! isset( $value[ $message_key ] ) || ! is_array( $value[ $message_key ] ) ) {
+				continue;
+			}
+			$builtin = self::kind_colors( self::message_kind( $type, $message_key ) );
+			foreach ( self::COLOR_PARTS as $part ) {
+				$hex = isset( $value[ $message_key ][ $part ] ) ? self::sanitize_color( $value[ $message_key ][ $part ] ) : '';
+				// The pickers start on the built-in colour (1.0.29); saving it unchanged stores
+				// nothing, so the notice keeps its exact built-in look.
+				if ( '' !== $hex && self::full_hex( $hex ) !== self::full_hex( $builtin[ $part ] ) ) {
+					$clean[ $message_key ][ $part ] = $hex;
+				}
+			}
+		}
+		return $clean;
+	}
+
+	/**
+	 * Message keys of a chain type (results screen and page notices).
+	 *
+	 * @param string $type 'lesson', 'topic' or 'cross'.
+	 * @return string[]
+	 */
+	private static function chain_message_keys( $type ) {
+		$keys = array( 'pass', 'pass_partial', 'fail_next', 'fail_last' );
+		return array_merge( $keys, array_map( 'strval', array_keys( self::chain_notice_messages( $type ) ) ) );
+	}
+
 	// Screen.
 
 	/**
@@ -1042,8 +1242,9 @@ final class LDAE_Settings {
 	 */
 	public static function enqueue( $hook ) {
 		if ( '' !== self::$hook_suffix && self::$hook_suffix === $hook ) {
-			wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array(), ldae_asset_version( 'assets/css/admin.css' ) );
-			wp_enqueue_script( 'ldae-admin-settings', LDAE_URL . 'assets/js/admin-settings.js', array(), ldae_asset_version( 'assets/js/admin-settings.js' ), true );
+			wp_enqueue_style( 'wp-color-picker' );
+			wp_enqueue_style( 'ldae-admin', LDAE_URL . 'assets/css/admin.css', array( 'wp-color-picker' ), ldae_asset_version( 'assets/css/admin.css' ) );
+			wp_enqueue_script( 'ldae-admin-settings', LDAE_URL . 'assets/js/admin-settings.js', array( 'jquery', 'wp-color-picker' ), ldae_asset_version( 'assets/js/admin-settings.js' ), true );
 		}
 	}
 
@@ -1293,6 +1494,10 @@ final class LDAE_Settings {
 		$defs        = isset( $field['messages'] ) ? (array) $field['messages'] : array();
 		$description = isset( $field['description'] ) ? (string) $field['description'] : '';
 		$has_custom  = '' !== trim( implode( '', array_map( 'strval', array_filter( $value, 'is_scalar' ) ) ) );
+		$colors_key  = isset( $field['colors'] ) ? (string) $field['colors'] : '';
+		$colors      = '' !== $colors_key ? self::get( $colors_key ) : array();
+		$colors      = is_array( $colors ) ? $colors : array();
+		$has_custom  = $has_custom || ! empty( $colors );
 
 		printf( '<details class="ldae-messages" id="%1$s"%2$s>', esc_attr( $id ), $has_custom ? ' open' : '' );
 		echo '<summary class="ldae-messages__summary">' . esc_html( isset( $field['summary'] ) ? $field['summary'] : ( isset( $field['label'] ) ? $field['label'] : $key ) ) . '</summary>';
@@ -1318,12 +1523,64 @@ final class LDAE_Settings {
 			if ( ! empty( $def['hint'] ) ) {
 				echo '<p class="description ldae-messages__hint" id="' . esc_attr( $input_id . '-hint' ) . '">' . esc_html( $def['hint'] ) . '</p>';
 			}
+			if ( '' !== $colors_key ) {
+				self::render_message_colors( $colors_key, (string) $message_key, $input_id, $def, isset( $colors[ $message_key ] ) ? (array) $colors[ $message_key ] : array() );
+			}
 			echo '</div>';
 		}
 		echo '</div></details>';
 		if ( '' !== $description ) {
 			printf( '<p class="description">%s</p>', esc_html( $description ) );
 		}
+	}
+
+	/**
+	 * Colour pickers of one message (text, background, accent) and a preview (1.0.29).
+	 * Empty pickers keep the built-in colours of the notice.
+	 *
+	 * @param string $colors_key  Colours setting key.
+	 * @param string $message_key Message key.
+	 * @param string $input_id    HTML ID of the message's textarea.
+	 * @param array  $def         Message definition ('kind', 'placeholder').
+	 * @param array  $current     Stored colours of the message (part => colour).
+	 */
+	private static function render_message_colors( $colors_key, $message_key, $input_id, array $def, array $current ) {
+		$kind     = isset( $def['kind'] ) ? (string) $def['kind'] : 'info';
+		$defaults = self::kind_colors( $kind );
+		$labels   = array(
+			'text'       => __( 'Text color', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'background' => __( 'Background color', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'accent'     => __( 'Accent color (border, icon and button)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+		);
+
+		printf(
+			'<div class="ldae-message-colors" data-ldae-preview-for="%1$s" data-default-text="%2$s" data-default-background="%3$s" data-default-accent="%4$s">',
+			esc_attr( $input_id ),
+			esc_attr( $defaults['text'] ),
+			esc_attr( $defaults['background'] ),
+			esc_attr( $defaults['accent'] )
+		);
+		echo '<div class="ldae-message-colors__pickers">';
+		foreach ( self::COLOR_PARTS as $part ) {
+			$picker_id = $input_id . '-color-' . $part;
+			$hex       = isset( $current[ $part ] ) ? self::sanitize_color( $current[ $part ] ) : '';
+			$hex       = '' !== $hex ? $hex : $defaults[ $part ]; // Show the built-in colour as selected.
+			echo '<div class="ldae-message-colors__picker">';
+			echo '<label class="ldae-message-colors__label" for="' . esc_attr( $picker_id ) . '">' . esc_html( $labels[ $part ] ) . '</label>';
+			printf(
+				'<input type="text" class="ldae-color-field" id="%1$s" name="%2$s" value="%3$s" data-ldae-part="%4$s" data-default-color="%5$s" maxlength="7" placeholder="%5$s" />',
+				esc_attr( $picker_id ),
+				esc_attr( self::OPTION . '[' . $colors_key . '][' . $message_key . '][' . $part . ']' ),
+				esc_attr( $hex ),
+				esc_attr( $part ),
+				esc_attr( $defaults[ $part ] )
+			);
+			echo '</div>';
+		}
+		echo '</div>';
+		echo '<div class="ldae-message-colors__preview" aria-hidden="true"><span class="ldae-message-colors__preview-text"></span><span class="ldae-message-colors__preview-button">' . esc_html__( 'Button', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span></div>';
+		echo '<p class="description ldae-message-colors__hint">' . esc_html__( 'Preview. Each picker starts on the built-in color; click "Default" to go back to it. Choose colors with enough contrast so the message stays easy to read.', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p>';
+		echo '</div>';
 	}
 
 	/**

@@ -4,7 +4,7 @@ Tags: learndash, quiz, explanation, csv import, lms
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.41
+Stable tag: 1.0.42
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -244,6 +244,8 @@ For a course that ends with two exam lessons, "Final Exam 1" and "Final Exam 2" 
 
 The exam appears in both lessons on its own (the `[random_final_exam]` shortcode is optional). One random final exam per course.
 
+The exam works only in the course named at the top of the box. If LearnDash's shared course steps are on and the same lesson is in several courses, each course has its own settings: open the lesson from the course you want (or use the links under "This lesson is also in"), then turn the exam on there. In every other course the lesson and the exam quizzes work as usual.
+
 * Final Exam 1: one quiz of the pool at random, saved so a refresh never changes it. One attempt. Pass: both exam lessons are completed. Fail: Final Exam 1 is completed anyway, so Final Exam 2 opens. The results screen shows a button to the next step.
 * Final Exam 2 (only after a failed Final Exam 1): a different quiz at random. Pass: the lesson is completed. Fail: "You didn't pass this exam, so you cannot go ahead." The same quiz can be retaken until passed, or until the allowed attempts are used, when the exam locks until you reset the student. Steps after Final Exam 2 stay locked until the exam is passed.
 * Mark Complete, Restart Quiz and Continue are hidden on the exam lessons, and exam quiz pages send students to their exam lesson. Administrators are never assigned a quiz; test with a student account.
@@ -276,6 +278,15 @@ To remove everything for good, switch on "Delete all plugin data when the plugin
 Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers "Replace current with uploaded" - choose it. The plugin is replaced in place and nothing runs on removal.
 
 == Changelog ==
+
+= 1.0.42 (December 22, 2026) =
+* Fixed: Random final exam showed "Please enroll in this course to take this exam." to enrolled students, with a button to another course (for example an old draft), when the exam lesson was in more than one course. The exam now uses the course being edited, not the lesson's first course.
+* Random final exam: the settings now belong to one lesson in one course. The exam, the locked steps, the hidden Mark Complete button and the quiz redirects apply only in the courses where it is turned on; the same lessons and quizzes in other courses work as usual.
+* The "Random final exam" box names the course it is for and links to the settings of the other courses the lesson is in, with "exam on" or "exam off".
+* Fixed: every quiz in the "Exam quizzes" list could be marked "in a course". The list now checks each quiz and names its courses.
+* An attempt at an exam quiz made in another course is not counted for the exam.
+* Update: an exam saved for the wrong course moves to the published course that has both exam lessons, when there is exactly one. Otherwise an admin notice asks you to set it up for the right course.
+* Explanations, quiz chains, exam versions, carry-forward quizzes, students' progress and LearnDash attempts and scores are not changed.
 
 = 1.0.41 (December 18, 2026) =
 * New: Random final exam. Turn it on in the new "Random final exam" box on the Final Exam 1 lesson's edit screen, choose the Final Exam 2 lesson and tick the exam quizzes (standalone quizzes, not in the course builder). The box checks the setup and says "Ready." when it is complete. One random final exam per course.
@@ -467,6 +478,9 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.0.42 =
+Fixes the Random final exam asking enrolled students to enroll when the exam lesson is in several courses. The exam now works only in the courses where you turn it on. Check the course named in the "Random final exam" box after updating.
 
 = 1.0.41 =
 Adds the Random final exam: two exam lessons with quizzes drawn at random from a pool, set up in the Final Exam 1 lesson's box, with editable messages and colors. Nothing changes until you set one up.

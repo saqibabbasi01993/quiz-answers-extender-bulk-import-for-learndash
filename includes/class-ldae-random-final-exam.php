@@ -8,6 +8,11 @@
  * lessons on its own (the [random_final_exam] shortcode is still supported, for example to place
  * the quiz somewhere else in the content). One random final exam per course.
  *
+ * Courses (1.0.42): with LearnDash's shared course steps one lesson can be in several courses. A
+ * setup belongs to one lesson IN ONE COURSE: the box edits the course it names, and the exam works
+ * only when the lesson is opened in that course (current_course()). The same lessons and quizzes
+ * in any other course are left to LearnDash.
+ *
  * - Both exam lessons are empty in the course builder (no quizzes or topics inside).
  * - The exam quizzes are standalone quizzes, NOT in the course builder.
  *
@@ -69,8 +74,16 @@ class LDAE_Random_Final_Exam {
 	/** User meta key prefix; keys are {prefix}{course}_{name}. */
 	const META_PREFIX = '_ldae_rfe_';
 
-	/** Lesson post meta (on the Final Exam 1 lesson): array( course, lesson_2, quizzes ). */
+	/**
+	 * Lesson post meta (on the Final Exam 1 lesson): array( course, lesson_2, quizzes, attempts_2,
+	 * courses ). `courses` (1.0.42) holds the setup of each course: course ID => array( lesson_2,
+	 * quizzes, attempts_2 ). The other keys repeat the first course, in the 1.0.41 format, so a
+	 * rollback to 1.0.41 still works.
+	 */
 	const SETUP_META = '_ldae_rfe_setup';
+
+	/** Option: version of the stored setups ('1.0.42' once they are stored per course). */
+	const VERSION_OPTION = 'ldae_rfe_version';
 
 	/** Option: IDs of lessons with a setup (so no query is needed on every page). */
 	const INDEX_OPTION = 'ldae_rfe_lessons';
@@ -107,6 +120,13 @@ class LDAE_Random_Final_Exam {
 	private static $completing = false;
 
 	/**
+	 * Course whose setup was saved from the lesson box in this request (for the redirect).
+	 *
+	 * @var int
+	 */
+	private static $saved_course = 0;
+
+	/**
 	 * Request cache of configs(): course ID => config.
 	 *
 	 * @var array|null
@@ -117,6 +137,7 @@ class LDAE_Random_Final_Exam {
 	 * Register hooks.
 	 */
 	public static function init() {
+		add_action( 'init', array( __CLASS__, 'maybe_migrate' ), 99 ); // After LearnDash registered its post types.
 		add_shortcode( self::SHORTCODE, array( __CLASS__, 'shortcode' ) );
 		add_filter( 'the_content', array( __CLASS__, 'auto_insert' ), 6 );
 		add_action( 'learndash_quiz_completed', array( __CLASS__, 'on_quiz_completed' ), 20, 2 );
@@ -128,6 +149,8 @@ class LDAE_Random_Final_Exam {
 		add_filter( 'learndash_process_mark_complete', array( __CLASS__, 'block_mark_complete' ), 99, 3 );
 		add_action( 'add_meta_boxes_sfwd-lessons', array( __CLASS__, 'add_lesson_box' ) );
 		add_action( 'save_post_sfwd-lessons', array( __CLASS__, 'save_lesson_box' ), 10, 2 );
+		add_action( 'admin_notices', array( __CLASS__, 'unpublished_course_notice' ) );
+		add_filter( 'redirect_post_location', array( __CLASS__, 'keep_course_after_save' ), 20, 2 );
 		add_action( 'show_user_profile', array( __CLASS__, 'render_profile' ), 20 );
 		add_action( 'edit_user_profile', array( __CLASS__, 'render_profile' ), 20 );
 		add_action( 'personal_options_update', array( __CLASS__, 'save_profile' ) );
@@ -148,22 +171,20 @@ class LDAE_Random_Final_Exam {
 		}
 		$list = array();
 		foreach ( self::indexed_lessons() as $lesson ) {
-			$setup = get_post_meta( $lesson, self::SETUP_META, true );
-			if ( ! is_array( $setup ) ) {
+			if ( 'trash' === get_post_status( $lesson ) ) {
 				continue;
 			}
-			$config = self::normalise(
-				array(
-					'course'     => isset( $setup['course'] ) ? $setup['course'] : 0,
-					'lesson_1'   => $lesson,
-					'lesson_2'   => isset( $setup['lesson_2'] ) ? $setup['lesson_2'] : 0,
-					'quizzes'    => isset( $setup['quizzes'] ) ? $setup['quizzes'] : array(),
-					'attempts_2' => isset( $setup['attempts_2'] ) ? $setup['attempts_2'] : 0,
-					'source'     => 'lesson',
-				)
-			);
-			if ( self::valid( $config ) && ! isset( $list[ $config['course'] ] ) && 'trash' !== get_post_status( $lesson ) ) {
-				$list[ $config['course'] ] = $config;
+			foreach ( self::setups( $lesson ) as $course => $setup ) {
+				$config = self::normalise(
+					array(
+						'course'   => $course,
+						'lesson_1' => $lesson,
+						'source'   => 'lesson',
+					) + $setup
+				);
+				if ( self::valid( $config ) && ! isset( $list[ $config['course'] ] ) ) {
+					$list[ $config['course'] ] = $config;
+				}
 			}
 		}
 
@@ -226,6 +247,162 @@ class LDAE_Random_Final_Exam {
 	}
 
 	/**
+	 * The setups saved on a Final Exam 1 lesson, one per course (1.0.42). Also reads the 1.0.41
+	 * format (one setup with its course).
+	 *
+	 * @param int $lesson_id Lesson.
+	 * @return array Course ID => array( lesson_2, quizzes, attempts_2 ).
+	 */
+	public static function setups( $lesson_id ) {
+		$meta = get_post_meta( (int) $lesson_id, self::SETUP_META, true );
+		if ( ! is_array( $meta ) ) {
+			return array();
+		}
+		$list = isset( $meta['courses'] ) && is_array( $meta['courses'] ) ? $meta['courses'] : array( ( isset( $meta['course'] ) ? absint( $meta['course'] ) : 0 ) => $meta );
+		$out  = array();
+		foreach ( $list as $course => $setup ) {
+			if ( absint( $course ) && is_array( $setup ) ) {
+				$out[ absint( $course ) ] = array(
+					'lesson_2'   => isset( $setup['lesson_2'] ) ? absint( $setup['lesson_2'] ) : 0,
+					'quizzes'    => isset( $setup['quizzes'] ) ? array_values( array_unique( array_filter( array_map( 'absint', (array) $setup['quizzes'] ) ) ) ) : array(),
+					'attempts_2' => isset( $setup['attempts_2'] ) ? min( 100, absint( $setup['attempts_2'] ) ) : 0,
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Save the setups of a lesson (an empty list removes them) and keep the lesson index in step.
+	 *
+	 * @param int   $lesson_id Lesson.
+	 * @param array $setups    Course ID => array( lesson_2, quizzes, attempts_2 ).
+	 */
+	private static function save_setups( $lesson_id, array $setups ) {
+		$lesson_id = (int) $lesson_id;
+		$index     = array_values( array_diff( self::indexed_lessons(), array( $lesson_id ) ) );
+		if ( $setups ) {
+			$first = (int) key( $setups );
+			update_post_meta( $lesson_id, self::SETUP_META, array( 'course' => $first ) + $setups[ $first ] + array( 'courses' => $setups ) );
+			$index[] = $lesson_id;
+		} else {
+			delete_post_meta( $lesson_id, self::SETUP_META );
+		}
+		update_option( self::INDEX_OPTION, $index, false );
+		self::$configs = null;
+	}
+
+	/**
+	 * One-time update of 1.0.41 setups to one setup per course. 1.0.41 saved the lesson's primary
+	 * course, which with shared course steps can be another course than the one being edited (for
+	 * example an old draft). When the saved course is not a published course with both exam lessons
+	 * and exactly one published course has both, the setup moves to that course. In every other case
+	 * the saved course is kept, and the lesson box shows which course it is for. Students' data is
+	 * not touched.
+	 */
+	public static function maybe_migrate() {
+		if ( '1.0.42' === get_option( self::VERSION_OPTION ) ) {
+			return;
+		}
+		foreach ( self::indexed_lessons() as $lesson ) {
+			$meta = get_post_meta( $lesson, self::SETUP_META, true );
+			if ( ! is_array( $meta ) || isset( $meta['courses'] ) ) {
+				continue;
+			}
+			$course = isset( $meta['course'] ) ? absint( $meta['course'] ) : 0;
+			$both   = array_intersect( self::courses_of( $lesson ), self::courses_of( isset( $meta['lesson_2'] ) ? absint( $meta['lesson_2'] ) : 0 ) );
+			$live   = array_values(
+				array_filter(
+					$both,
+					function ( $id ) {
+						return 'publish' === get_post_status( $id );
+					}
+				)
+			);
+			if ( 1 === count( $live ) && $live[0] !== $course ) {
+				$course = $live[0];
+			}
+			if ( $course ) {
+				$setups = self::setups( $lesson );
+				$setup  = $setups ? reset( $setups ) : self::normalise( $meta );
+				self::save_setups( $lesson, array( $course => array_intersect_key( $setup, array_flip( array( 'lesson_2', 'quizzes', 'attempts_2' ) ) ) ) );
+			}
+		}
+		update_option( self::VERSION_OPTION, '1.0.42' );
+	}
+
+	// Which course.
+
+	/**
+	 * Every course a step is in, whatever course the page or edit screen is about.
+	 * (learndash_get_course_id() answers with the course of the current request, so it can't be used
+	 * to find out whether a step really is in a course.)
+	 *
+	 * @param int $step_id Lesson, topic or quiz.
+	 * @return int[]
+	 */
+	public static function courses_of( $step_id ) {
+		$step_id = (int) $step_id;
+		if ( ! $step_id ) {
+			return array();
+		}
+		$ids = array();
+		if ( function_exists( 'learndash_get_courses_for_step' ) ) {
+			$ids = array_keys( (array) learndash_get_courses_for_step( $step_id, true ) );
+		}
+		$ids[] = get_post_meta( $step_id, 'course_id', true );
+		$ids   = array_unique( array_filter( array_map( 'absint', $ids ) ) );
+		return array_values(
+			array_filter(
+				$ids,
+				function ( $id ) {
+					return 'sfwd-courses' === get_post_type( $id ) && 'trash' !== get_post_status( $id );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Whether the request itself names the course (its slug in a nested URL, or a course ID), so
+	 * learndash_get_course_id() did not have to fall back to the step's primary course.
+	 *
+	 * @param int $course_id Course LearnDash answered with.
+	 * @return bool
+	 */
+	private static function course_in_request( $course_id ) {
+		if ( ! is_admin() && did_action( 'parse_request' ) && get_query_var( 'sfwd-courses' ) ) {
+			return true;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification -- only compared with a course ID.
+		$requested = isset( $_REQUEST['course_id'] ) && is_scalar( $_REQUEST['course_id'] ) ? absint( $_REQUEST['course_id'] ) : 0;
+		return $requested && $requested === (int) $course_id;
+	}
+
+	/**
+	 * The course a step is being opened in: the course LearnDash shows it in. Only when the request
+	 * doesn't name a course and LearnDash's answer (the step's primary course) isn't published, a
+	 * course with a random final exam that contains the step and that the student is enrolled in is
+	 * used instead.
+	 *
+	 * @param int $step_id Lesson, topic or quiz.
+	 * @return int
+	 */
+	public static function current_course( $step_id ) {
+		$course = LDAE_Progression::primary_course( $step_id );
+		if ( ( $course && 'publish' === get_post_status( $course ) ) || self::course_in_request( $course ) || ! self::configs() ) {
+			return $course;
+		}
+		$user = get_current_user_id();
+		foreach ( self::courses_of( $step_id ) as $id ) {
+			$c = self::for_course( $id );
+			if ( $c && 'publish' === get_post_status( $id ) && ( ! $user || LDAE_Progression::bypass_user() || self::enrolled( $user, $c ) ) ) {
+				return $id;
+			}
+		}
+		return $course;
+	}
+
+	/**
 	 * The exam of a course.
 	 *
 	 * @param int $course_id Course.
@@ -237,21 +414,26 @@ class LDAE_Random_Final_Exam {
 	}
 
 	/**
-	 * The exam and slot of an exam lesson.
+	 * The exam and slot of an exam lesson in a course. The same lesson in a course without the exam
+	 * is an ordinary lesson.
 	 *
 	 * @param int $lesson_id Lesson.
+	 * @param int $course_id Course (0 = the course the lesson is being opened in).
 	 * @return array|null array( config, slot ).
 	 */
-	public static function for_lesson( $lesson_id ) {
-		foreach ( self::configs() as $c ) {
-			if ( (int) $lesson_id === $c['lesson_1'] ) {
-				return array( $c, 1 );
-			}
-			if ( (int) $lesson_id === $c['lesson_2'] ) {
-				return array( $c, 2 );
-			}
+	public static function for_lesson( $lesson_id, $course_id = 0 ) {
+		$lesson_id = (int) $lesson_id;
+		if ( ! $lesson_id || ! self::configs() ) {
+			return null;
 		}
-		return null;
+		$c = self::for_course( $course_id ? $course_id : self::current_course( $lesson_id ) );
+		if ( ! $c ) {
+			return null;
+		}
+		if ( $lesson_id === $c['lesson_1'] ) {
+			return array( $c, 1 );
+		}
+		return $lesson_id === $c['lesson_2'] ? array( $c, 2 ) : null;
 	}
 
 	/**
@@ -789,6 +971,13 @@ class LDAE_Random_Final_Exam {
 		$pass       = ! empty( $quiz_data['pass'] );
 		$percentage = isset( $quiz_data['percentage'] ) && is_numeric( $quiz_data['percentage'] ) ? (float) $quiz_data['percentage'] : null;
 
+		// An attempt made in another course that uses the same quiz never counts here.
+		$course  = LDAE_Progression::id_of( isset( $quiz_data['course'] ) ? $quiz_data['course'] : 0 );
+		$configs = self::exams_of_attempt( $configs, $quiz_id, $course );
+		if ( ! $configs ) {
+			return;
+		}
+
 		// Which exam and slot does this attempt belong to?
 		$c    = null;
 		$slot = 0;
@@ -840,6 +1029,42 @@ class LDAE_Random_Final_Exam {
 		if ( 1 === count( self::$queue ) ) {
 			add_action( 'shutdown', array( __CLASS__, 'process_queue' ) );
 		}
+	}
+
+	/**
+	 * The exams an attempt can belong to, best match first (1.0.42): the exam whose lesson the quiz
+	 * was submitted from, then the exam of the attempt's course, then exams without a sign against
+	 * them. Left out: every exam when the attempt was made in a published course that really contains
+	 * the quiz and is not the exam's course.
+	 *
+	 * @param array[] $configs Exams with this quiz in their pool.
+	 * @param int     $quiz_id Quiz.
+	 * @param int     $course  Course LearnDash recorded for the attempt (0 = none).
+	 * @return array[]
+	 */
+	private static function exams_of_attempt( array $configs, $quiz_id, $course ) {
+		$path  = untrailingslashit( (string) wp_parse_url( (string) wp_get_raw_referer(), PHP_URL_PATH ) );
+		$other = $course && 'publish' === get_post_status( $course ) && in_array( (int) $course, self::courses_of( $quiz_id ), true );
+		$rank  = array(
+			0 => array(),
+			1 => array(),
+			2 => array(),
+		);
+		foreach ( $configs as $c ) {
+			$from_lesson = false;
+			foreach ( array( 1, 2 ) as $slot ) {
+				$lesson_path = untrailingslashit( (string) wp_parse_url( self::lesson_url( $c, $slot ), PHP_URL_PATH ) );
+				$from_lesson = $from_lesson || ( '' !== $path && $path === $lesson_path );
+			}
+			if ( $from_lesson ) {
+				$rank[0][] = $c;
+			} elseif ( (int) $course === $c['course'] ) {
+				$rank[1][] = $c;
+			} elseif ( ! $other ) {
+				$rank[2][] = $c;
+			}
+		}
+		return array_merge( $rank[0], $rank[1], $rank[2] );
 	}
 
 	/**
@@ -1060,7 +1285,8 @@ class LDAE_Random_Final_Exam {
 	/**
 	 * template_redirect:
 	 * - Exam lessons: choose the slot's quiz on the first visit; never cached.
-	 * - Exam quiz pages: students are sent to their exam lesson (administrators are not).
+	 * - Exam quiz pages: students are sent to their exam lesson (administrators are not). Not when
+	 *   the quiz is opened in another course that uses it (1.0.42).
 	 * - Until the final exam is passed, every lesson, topic and quiz after Final Exam 2 redirects to
 	 *   the exam lesson the student belongs on (filter `ldae_random_final_exam_lock_following`).
 	 */
@@ -1075,7 +1301,7 @@ class LDAE_Random_Final_Exam {
 		$user = get_current_user_id();
 
 		// Direct access to an exam quiz.
-		$quiz_configs = 'sfwd-quiz' === get_post_type( $step ) ? self::for_quiz( $step ) : array();
+		$quiz_configs = 'sfwd-quiz' === get_post_type( $step ) ? self::for_quiz_page( $step ) : array();
 		if ( $quiz_configs ) {
 			$c = $quiz_configs[0];
 			foreach ( $quiz_configs as $config ) {
@@ -1104,7 +1330,7 @@ class LDAE_Random_Final_Exam {
 		}
 
 		// Steps after Final Exam 2.
-		$c = self::for_course( LDAE_Progression::primary_course( $step ) );
+		$c = self::for_course( self::current_course( $step ) );
 		if ( ! $c || self::passed( $user, $c ) || ! self::enrolled( $user, $c ) || ! self::is_after_exam( $step, $c ) ) {
 			return;
 		}
@@ -1114,6 +1340,29 @@ class LDAE_Random_Final_Exam {
 		nocache_headers();
 		wp_safe_redirect( add_query_arg( self::QUERY_ARG, 'locked', self::lesson_url( $c, self::current_slot( $user, $c ) ) ) );
 		exit;
+	}
+
+	/**
+	 * Exams a quiz page belongs to (1.0.42): the exam of the course the quiz is opened in; every exam
+	 * with the quiz when it is opened as a standalone quiz (or through an unpublished course); none
+	 * when it is opened in another course that really contains it.
+	 *
+	 * @param int $quiz_id Quiz.
+	 * @return array[]
+	 */
+	private static function for_quiz_page( $quiz_id ) {
+		$configs = self::for_quiz( $quiz_id );
+		if ( ! $configs ) {
+			return array();
+		}
+		$course = self::current_course( $quiz_id );
+		foreach ( $configs as $c ) {
+			if ( $c['course'] === $course ) {
+				return array( $c );
+			}
+		}
+		$other = $course && 'publish' === get_post_status( $course ) && in_array( $course, self::courses_of( $quiz_id ), true );
+		return $other ? array() : $configs;
 	}
 
 	/**
@@ -1174,7 +1423,13 @@ class LDAE_Random_Final_Exam {
 	 * @return bool
 	 */
 	public static function block_mark_complete( $process, $post = null, $user = null ) {
-		if ( ! $process || self::$completing || ! ( $post instanceof WP_Post ) || ! self::for_lesson( $post->ID ) ) {
+		if ( ! $process || self::$completing || ! ( $post instanceof WP_Post ) ) {
+			return $process;
+		}
+		// The course named in the form is the one LearnDash completes the lesson in, so check it too.
+		// phpcs:ignore WordPress.Security.NonceVerification -- only compared with course IDs.
+		$posted = isset( $_POST['course_id'] ) && is_scalar( $_POST['course_id'] ) ? absint( $_POST['course_id'] ) : 0;
+		if ( ! self::for_lesson( $post->ID ) && ! ( $posted && self::for_lesson( $post->ID, $posted ) ) ) {
 			return $process;
 		}
 		if ( LDAE_Progression::is_internal() || LDAE_Progression::bypass_user() ) {
@@ -1200,22 +1455,130 @@ class LDAE_Random_Final_Exam {
 	}
 
 	/**
+	 * Admin notice on the LearnDash and Plugins screens: an exam is set up for an unpublished course
+	 * while the published courses with the same lesson have no exam. Students of a published
+	 * course would see no exam there.
+	 */
+	public static function unpublished_course_notice() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || ( 'plugins' !== $screen->id && 0 !== strpos( (string) $screen->post_type, 'sfwd-' ) ) || ! current_user_can( LDAE_Settings::capability() ) ) {
+			return;
+		}
+		foreach ( self::configs() as $c ) {
+			if ( 'lesson' !== $c['source'] || 'publish' === get_post_status( $c['course'] ) ) {
+				continue;
+			}
+			$live = array();
+			foreach ( self::courses_of( $c['lesson_1'] ) as $id ) {
+				if ( 'publish' === get_post_status( $id ) ) {
+					$live[] = $id;
+				}
+			}
+			if ( array_intersect( $live, array_keys( self::setups( $c['lesson_1'] ) ) ) ) {
+				continue; // Set up for a published course already: the others are off on purpose.
+			}
+			foreach ( $live as $id ) {
+				if ( self::for_course( $id ) ) {
+					continue;
+				}
+				echo '<div class="notice notice-warning"><p>' . esc_html(
+					sprintf(
+						/* translators: 1: lesson title, 2: unpublished course, 3: published course */
+						__( 'Random final exam: "%1$s" has its exam set up for the unpublished course "%2$s", but the lesson is also in "%3$s", where no exam is set up.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+						get_the_title( $c['lesson_1'] ),
+						get_the_title( $c['course'] ),
+						get_the_title( $id )
+					)
+				) . ' <a href="' . esc_url( add_query_arg( 'course_id', $id, (string) get_edit_post_link( $c['lesson_1'], 'raw' ) ) ) . '">' . esc_html__( 'Set up the exam for this course', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</a></p></div>';
+			}
+		}
+	}
+
+	/**
+	 * The course the lesson box is about: the course named in the edit screen's URL (LearnDash adds
+	 * it when a lesson is opened from a course), else a course that already has an exam on this lesson,
+	 * else the first published course with this lesson, else any course with it.
+	 *
+	 * @param int $lesson Lesson.
+	 * @return int
+	 */
+	private static function box_course( $lesson ) {
+		$courses = self::courses_of( $lesson );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- chooses what is shown; saving checks the nonce.
+		$asked = isset( $_GET['course_id'] ) && is_scalar( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
+		if ( $asked && in_array( $asked, $courses, true ) ) {
+			return $asked;
+		}
+		$live = array();
+		foreach ( $courses as $id ) {
+			if ( 'publish' === get_post_status( $id ) ) {
+				$live[] = $id;
+			}
+		}
+		$ordered = array_merge( $live, array_diff( $courses, $live ) );
+		foreach ( $ordered as $id ) {
+			$current = self::for_course( $id );
+			if ( isset( self::setups( $lesson )[ $id ] ) || ( $current && $current['lesson_2'] === (int) $lesson ) ) {
+				return $id;
+			}
+		}
+		return $ordered ? (int) reset( $ordered ) : LDAE_Progression::primary_course( $lesson );
+	}
+
+	/**
+	 * Name of a course for the lesson box, marked when it isn't published.
+	 *
+	 * @param int $course Course.
+	 * @return string Plain text.
+	 */
+	private static function course_label( $course ) {
+		return get_the_title( $course ) . ( 'publish' === get_post_status( $course ) ? '' : ' (' . __( 'not published', 'quiz-answers-extender-bulk-import-for-learndash' ) . ')' );
+	}
+
+	/**
+	 * Top of the lesson box: the course these settings are for, and links to the settings of the
+	 * other courses this lesson is in.
+	 *
+	 * @param int $lesson Lesson.
+	 * @param int $course Course of the box.
+	 */
+	private static function render_box_course( $lesson, $course ) {
+		echo '<p class="ldae-rfe-course"><strong>' . esc_html__( 'Course:', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</strong> ' . esc_html( self::course_label( $course ) ) . '<br /><span class="description">' . esc_html__( 'These settings are used only in this course.', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span></p>';
+		$others = array_diff( self::courses_of( $lesson ), array( (int) $course ) );
+		if ( ! $others ) {
+			return;
+		}
+		$setups = self::setups( $lesson );
+		echo '<p class="ldae-chain-box__heading">' . esc_html__( 'This lesson is also in:', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</p><ul class="ldae-chain-box__list">';
+		foreach ( $others as $id ) {
+			$c     = self::for_course( $id );
+			$is_on = isset( $setups[ $id ] ) || ( $c && in_array( (int) $lesson, array( $c['lesson_1'], $c['lesson_2'] ), true ) );
+			echo '<li><a href="' . esc_url( add_query_arg( 'course_id', (int) $id, (string) get_edit_post_link( $lesson, 'raw' ) ) ) . '">' . esc_html( self::course_label( $id ) ) . '</a>: '
+				. ( $is_on ? esc_html__( 'exam on', 'quiz-answers-extender-bulk-import-for-learndash' ) : esc_html__( 'exam off', 'quiz-answers-extender-bulk-import-for-learndash' ) ) . '</li>';
+		}
+		echo '</ul>';
+	}
+
+	/**
 	 * Render the lesson box. On a Final Exam 2 lesson it only shows where the exam is set up.
 	 *
 	 * @param WP_Post $post Lesson.
 	 */
 	public static function render_lesson_box( $post ) {
 		$lesson = (int) $post->ID;
+		$course = self::box_course( $lesson );
 
-		// This lesson is the Final Exam 2 of another lesson's exam.
+		// This lesson is the Final Exam 2 of another lesson's exam in this course.
 		foreach ( self::indexed_lessons() as $other ) {
-			$setup = get_post_meta( $other, self::SETUP_META, true );
-			if ( $other !== $lesson && is_array( $setup ) && isset( $setup['lesson_2'] ) && (int) $setup['lesson_2'] === $lesson ) {
-				echo '<div class="ldae-chain-box"><p>' . wp_kses(
+			$setups = self::setups( $other );
+			if ( $other !== $lesson && $course && isset( $setups[ $course ] ) && $setups[ $course ]['lesson_2'] === $lesson ) {
+				echo '<div class="ldae-chain-box">';
+				self::render_box_course( $lesson, $course );
+				echo '<p>' . wp_kses(
 					sprintf(
 						/* translators: %s: link to the Final Exam 1 lesson */
 						__( 'This lesson is <strong>Final Exam 2</strong> of the random final exam set up in %s.', 'quiz-answers-extender-bulk-import-for-learndash' ),
-						'<a href="' . esc_url( (string) get_edit_post_link( $other ) ) . '">' . esc_html( get_the_title( $other ) ) . '</a>'
+						'<a href="' . esc_url( add_query_arg( 'course_id', $course, (string) get_edit_post_link( $other, 'raw' ) ) ) . '">' . esc_html( get_the_title( $other ) ) . '</a>'
 					),
 					array(
 						'strong' => array(),
@@ -1227,16 +1590,19 @@ class LDAE_Random_Final_Exam {
 		}
 
 		wp_nonce_field( self::BOX_NONCE, self::BOX_NONCE );
-		$setup   = get_post_meta( $lesson, self::SETUP_META, true );
-		$on      = is_array( $setup );
-		$setup   = is_array( $setup ) ? $setup : array();
-		$course  = LDAE_Progression::primary_course( $lesson );
+		$setups  = self::setups( $lesson );
+		$on      = $course && isset( $setups[ $course ] );
+		$setup   = $on ? $setups[ $course ] : array();
 		$lessons = $course ? self::course_lessons( $course ) : array();
 		$pos     = array_search( $lesson, $lessons, true );
 		$chosen2 = ! empty( $setup['lesson_2'] ) ? absint( $setup['lesson_2'] ) : ( false !== $pos && isset( $lessons[ $pos + 1 ] ) ? $lessons[ $pos + 1 ] : 0 );
 		$picked  = isset( $setup['quizzes'] ) ? array_map( 'absint', (array) $setup['quizzes'] ) : array();
 
 		echo '<div class="ldae-chain-box">';
+		if ( $course ) {
+			self::render_box_course( $lesson, $course );
+		}
+		echo '<input type="hidden" name="' . esc_attr( self::FIELD ) . '[course]" value="' . (int) $course . '" />';
 		echo '<input type="hidden" name="' . esc_attr( self::FIELD ) . '[on]" value="0" />';
 		echo '<label class="ldae-toggle">';
 		echo '<input type="checkbox" class="ldae-toggle__input" id="ldae-rfe-on" name="' . esc_attr( self::FIELD ) . '[on]" value="1" role="switch"' . ( $on ? ' checked="checked"' : '' ) . ' />';
@@ -1281,14 +1647,14 @@ class LDAE_Random_Final_Exam {
 		$in_course = array();
 		foreach ( $quizzes as $quiz ) {
 			$quiz     = (int) $quiz;
-			$course_q = LDAE_Progression::primary_course( $quiz );
+			$course_q = array_map( array( __CLASS__, 'course_label' ), self::courses_of( $quiz ) );
 			if ( in_array( $quiz, $picked, true ) && $course_q ) {
 				$in_course[] = $quiz;
 			}
 			$status = get_post_status( $quiz );
 			echo '<label style="display:block;margin:3px 0"><input type="checkbox" name="' . esc_attr( self::FIELD ) . '[quizzes][]" value="' . (int) $quiz . '"' . checked( in_array( $quiz, $picked, true ), true, false ) . ' /> ' . esc_html( get_the_title( $quiz ) )
 				. ( 'publish' !== $status ? ' <em>(' . esc_html__( 'not published', 'quiz-answers-extender-bulk-import-for-learndash' ) . ')</em>' : '' )
-				. ( $course_q ? ' <em>(' . esc_html__( 'in a course', 'quiz-answers-extender-bulk-import-for-learndash' ) . ')</em>' : '' )
+				. ( $course_q ? ' <em>(' . esc_html__( 'in a course:', 'quiz-answers-extender-bulk-import-for-learndash' ) . ' ' . esc_html( implode( ', ', $course_q ) ) . ')</em>' : '' )
 				. '</label>';
 		}
 		if ( ! $quizzes ) {
@@ -1305,6 +1671,9 @@ class LDAE_Random_Final_Exam {
 		// Checks.
 		if ( $on ) {
 			$notes = array();
+			if ( 'publish' !== get_post_status( $course ) ) {
+				$notes[] = __( 'This course is not published, so students can\'t take the exam in it.', 'quiz-answers-extender-bulk-import-for-learndash' );
+			}
 			if ( count( $picked ) < 2 ) {
 				$notes[] = __( 'Tick at least two quizzes. The exam is not shown to students until then.', 'quiz-answers-extender-bulk-import-for-learndash' );
 			}
@@ -1355,18 +1724,25 @@ class LDAE_Random_Final_Exam {
 			return;
 		}
 		$input = isset( $_POST[ self::FIELD ] ) && is_array( $_POST[ self::FIELD ] ) ? wp_unslash( $_POST[ self::FIELD ] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each value is sanitised below.
-		$index = self::indexed_lessons();
+
+		// The course the box was shown for, never a guess: the lesson can be in several courses.
+		$course = isset( $input['course'] ) && is_scalar( $input['course'] ) ? absint( $input['course'] ) : 0;
+		if ( ! $course || ( ! in_array( $course, self::courses_of( $post_id ), true ) && LDAE_Progression::primary_course( $post_id ) !== $course ) ) {
+			return;
+		}
+		self::$saved_course = $course;
+		$setups             = self::setups( $post_id );
 
 		if ( empty( $input['on'] ) ) {
-			// Turned off: the setup goes; students' assigned quizzes and results are kept.
-			delete_post_meta( $post_id, self::SETUP_META );
-			update_option( self::INDEX_OPTION, array_values( array_diff( $index, array( (int) $post_id ) ) ), false );
-			self::$configs = null;
+			// Turned off for this course only: its setup goes; students' assigned quizzes and results are kept.
+			if ( isset( $setups[ $course ] ) ) {
+				unset( $setups[ $course ] );
+				self::save_setups( $post_id, $setups );
+			}
 			return;
 		}
 
-		$course   = LDAE_Progression::primary_course( $post_id );
-		$lessons  = $course ? self::course_lessons( $course ) : array();
+		$lessons  = self::course_lessons( $course );
 		$lesson_2 = isset( $input['lesson_2'] ) ? absint( $input['lesson_2'] ) : 0;
 		if ( $lesson_2 === (int) $post_id || ( $lessons && ! in_array( $lesson_2, $lessons, true ) ) ) {
 			$lesson_2 = 0;
@@ -1378,19 +1754,27 @@ class LDAE_Random_Final_Exam {
 				$quizzes[] = $quiz;
 			}
 		}
-		update_post_meta(
-			$post_id,
-			self::SETUP_META,
-			array(
-				'course'     => (int) $course,
-				'lesson_2'   => $lesson_2,
-				'quizzes'    => array_values( array_unique( $quizzes ) ),
-				'attempts_2' => isset( $input['attempts_2'] ) ? min( 100, absint( $input['attempts_2'] ) ) : 0,
-			)
+		$setups[ $course ] = array(
+			'lesson_2'   => $lesson_2,
+			'quizzes'    => array_values( array_unique( $quizzes ) ),
+			'attempts_2' => isset( $input['attempts_2'] ) ? min( 100, absint( $input['attempts_2'] ) ) : 0,
 		);
-		$index[] = (int) $post_id;
-		update_option( self::INDEX_OPTION, array_values( array_unique( $index ) ), false );
-		self::$configs = null;
+		self::save_setups( $post_id, $setups );
+	}
+
+	/**
+	 * WordPress `redirect_post_location` filter: after saving a lesson that is in several courses,
+	 * come back to the box of the course that was just saved.
+	 *
+	 * @param string $location Redirect URL.
+	 * @param int    $post_id  Post saved.
+	 * @return string
+	 */
+	public static function keep_course_after_save( $location, $post_id = 0 ) {
+		if ( ! self::$saved_course || 'sfwd-lessons' !== get_post_type( $post_id ) || count( self::courses_of( $post_id ) ) < 2 ) {
+			return $location;
+		}
+		return add_query_arg( 'course_id', self::$saved_course, $location );
 	}
 
 	// Student profile.

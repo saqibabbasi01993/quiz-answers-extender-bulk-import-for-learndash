@@ -60,6 +60,7 @@ if ( $ldae_delete_all ) {
 	// Random final exam (1.0.41): lesson setup and user meta _ldae_rfe_{course}_{name}.
 	delete_post_meta_by_key( '_ldae_rfe_setup' );
 	delete_option( 'ldae_rfe_lessons' );
+	delete_option( 'ldae_rfe_version' ); // 1.0.42.
 	$ldae_rfe_keys = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $wpdb->esc_like( '_ldae_rfe_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	foreach ( $ldae_rfe_keys as $ldae_rfe_key ) {
 		delete_metadata( 'user', 0, $ldae_rfe_key, '', true );

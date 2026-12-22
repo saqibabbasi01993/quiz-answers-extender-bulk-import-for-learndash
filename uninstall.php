@@ -4,7 +4,7 @@
  *
  * Everything the administrator set up is KEPT by default, so deleting and re-installing the
  * plugin (for example to update it) changes nothing: plugin settings, each quiz's own choices,
- * lesson, topic and cross-lesson quiz chains, exam versions, carry-forward quizzes, answer explanations and students' chain
+ * lesson, topic and cross-lesson quiz chains, exam versions, carry-forward quizzes, the random final exam, answer explanations and students' chain
  * and exam progress.
  *
  * Only short-lived temporary data is always cleared (import reports, graded-question records,
@@ -56,6 +56,14 @@ if ( $ldae_delete_all ) {
 	delete_metadata( 'user', 0, '_ldae_progression_log', '', true );
 	delete_metadata( 'user', 0, '_ldae_exam_rotation', '', true ); // Exam versions (1.0.30).
 	delete_metadata( 'user', 0, '_ldae_carry', '', true );         // Carry-forward quizzes (1.0.36).
+
+	// Random final exam (1.0.41): lesson setup and user meta _ldae_rfe_{course}_{name}.
+	delete_post_meta_by_key( '_ldae_rfe_setup' );
+	delete_option( 'ldae_rfe_lessons' );
+	$ldae_rfe_keys = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $wpdb->esc_like( '_ldae_rfe_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	foreach ( $ldae_rfe_keys as $ldae_rfe_key ) {
+		delete_metadata( 'user', 0, $ldae_rfe_key, '', true );
+	}
 }
 
 if ( $ldae_delete_all || ( defined( 'LDAE_DELETE_EXPLANATIONS_ON_UNINSTALL' ) && LDAE_DELETE_EXPLANATIONS_ON_UNINSTALL ) ) {

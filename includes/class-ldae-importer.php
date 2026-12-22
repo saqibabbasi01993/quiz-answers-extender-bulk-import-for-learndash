@@ -146,7 +146,7 @@ final class LDAE_Importer {
 						<th scope="row"><label for="ldae-quiz"><?php esc_html_e( 'Target quiz', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></label></th>
 						<td>
 							<select id="ldae-quiz" name="quiz_id" required>
-								<option value=""><?php esc_html_e( '— Select a quiz —', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></option>
+								<option value=""><?php esc_html_e( 'Select a quiz', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></option>
 								<?php
 								foreach ( $quizzes as $quiz ) {
 									if ( ! current_user_can( 'edit_post', $quiz->ID ) ) {
@@ -155,7 +155,7 @@ final class LDAE_Importer {
 									$status = '';
 									if ( 'publish' !== $quiz->post_status ) {
 										$obj    = get_post_status_object( $quiz->post_status );
-										$status = $obj ? ' — ' . $obj->label : '';
+										$status = $obj ? ' (' . $obj->label . ')' : '';
 									}
 									$title = '' !== $quiz->post_title ? $quiz->post_title : __( '(no title)', 'quiz-answers-extender-bulk-import-for-learndash' );
 									printf(
@@ -212,7 +212,7 @@ final class LDAE_Importer {
 					<tr><td><code>question_title</code></td><td><?php esc_html_e( 'Question title (used for duplicate detection). Required unless question_text is set.', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></td></tr>
 					<tr><td><code>question_text</code></td><td><?php esc_html_e( 'The question shown to students. Basic HTML allowed.', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></td></tr>
 					<tr><td><code>answer_1</code> … <code>answer_4</code></td><td><?php esc_html_e( 'At least two answers. Empty answer columns are skipped.', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></td></tr>
-					<tr><td><code>correct_answer</code></td><td><?php esc_html_e( 'Number 1–4 pointing to a non-empty answer column.', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></td></tr>
+					<tr><td><code>correct_answer</code></td><td><?php esc_html_e( 'Number 1 to 4 pointing to a non-empty answer column.', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></td></tr>
 					<tr><td><code>explanation_1</code> … <code>explanation_4</code></td><td><?php esc_html_e( 'Optional explanation for the matching answer.', 'quiz-answers-extender-bulk-import-for-learndash' ); ?></td></tr>
 				</tbody>
 			</table>
@@ -522,7 +522,7 @@ final class LDAE_Importer {
 			if ( ! $created ) {
 				$report['errors'][] = array(
 					'row'     => $row_number,
-					'message' => $v['title'] . ' — ' . $error,
+					'message' => $v['title'] . ': ' . $error,
 				);
 				continue;
 			}

@@ -1,5 +1,5 @@
 /*
- * Quiz Answers Extender & Bulk Import for LearnDash – results review.
+ * Quiz Answers Extender & Bulk Import for LearnDash: results review.
  * The explanation lives inside the answer card (<label>), below the answer text,
  * separated by a hairline divider, with a heading that reflects the answer state
  * (LearnDash already shows its own correct/incorrect icons).
@@ -250,4 +250,75 @@
 	.ldae-progress-notice { padding: 12px 14px 12px 46px; }
 	.ldae-progress-notice::before { top: 13px; left: 14px; width: 20px; height: 20px; }
 	.ldae-progress-notice__button { display: block; text-align: center; }
+}
+
+/* Random final exam (1.0.41): the exam in its own card, with a large Start button.
+ * The heading and note hide once LearnDash hides its start screen (.wpProQuiz_text). */
+.ldae-rfe__card {
+	box-sizing: border-box;
+	margin: 32px 0 24px;
+	padding: 28px 28px 24px;
+	border: 1px solid #d0d5dd;
+	border-top: 4px solid var(--ldae-rfe-accent, #1570ef);
+	border-radius: 10px;
+	background: var(--ldae-rfe-bg, #fff);
+	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+	text-align: center;
+}
+.ldae-rfe__intro { margin: 0 auto 6px; max-width: 560px; }
+.ldae-rfe__eyebrow {
+	margin: 0 0 6px !important;
+	color: var(--ldae-rfe-accent, #1570ef);
+	font-size: 0.8em;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+.ldae-rfe .ldae-rfe__title {
+	margin: 0 !important;
+	padding: 0 !important;
+	color: var(--ldae-rfe-text, #101828);
+	font-size: 1.5em;
+	line-height: 1.25;
+}
+.ldae-rfe__card .wpProQuiz_content { margin: 0 !important; background: transparent !important; text-align: left; }
+.ldae-rfe__card .wpProQuiz_text { margin: 14px 0 0 !important; padding: 0 !important; background: transparent !important; text-align: center; }
+.ldae-rfe__card .wpProQuiz_text > div,
+.ldae-rfe__card .wpProQuiz_text p { text-align: center; }
+.ldae-rfe__card input[name="startQuiz"],
+.ldae-rfe__card .wpProQuiz_button[name="startQuiz"] {
+	display: inline-block !important;
+	float: none !important;
+	min-width: 240px;
+	margin: 8px auto 0 !important;
+	padding: 16px 40px !important;
+	border: 0 !important;
+	border-radius: 8px !important;
+	background-color: var(--ldae-rfe-accent, #1570ef) !important;
+	color: #fff !important;
+	font-size: 1.15em !important;
+	font-weight: 700 !important;
+	line-height: 1.2 !important;
+	font-family: inherit !important;
+	letter-spacing: 0.01em;
+	cursor: pointer;
+	box-shadow: 0 4px 12px rgba(21, 112, 239, 0.3);
+	transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.ldae-rfe__card input[name="startQuiz"]:hover,
+.ldae-rfe__card input[name="startQuiz"]:focus {
+	background-color: var(--ldae-rfe-accent-hover, #175cd3) !important;
+	box-shadow: 0 6px 16px rgba(21, 112, 239, 0.35);
+	transform: translateY(-1px);
+}
+.ldae-rfe__card input[name="startQuiz"]:focus-visible { outline: 3px solid #84caff; outline-offset: 3px; }
+/* Once the quiz has started (LearnDash hides its start screen), drop the card heading and centring. */
+.ldae-rfe__card:has(.wpProQuiz_text[style*="none"]) { text-align: left; }
+.ldae-rfe__card:has(.wpProQuiz_text[style*="none"]) .ldae-rfe__intro { display: none; }
+@media (prefers-reduced-motion: reduce) {
+	.ldae-rfe__card input[name="startQuiz"] { transition: none; }
+}
+@media (max-width: 480px) {
+	.ldae-rfe__card { padding: 22px 16px 18px; }
+	.ldae-rfe__card input[name="startQuiz"] { width: 100%; min-width: 0; }
 }

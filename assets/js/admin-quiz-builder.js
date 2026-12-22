@@ -254,7 +254,7 @@
 
 			var label = el('label', 'ldae-builder__answer-label');
 			label.htmlFor = id;
-			label.appendChild(document.createTextNode((i18n.answer || 'Answer %d').replace('%d', n + 1) + ': ' + (answer.text || '—')));
+			label.appendChild(document.createTextNode((i18n.answer || 'Answer %d').replace('%d', n + 1) + ': ' + (answer.text || '-')));
 			if (answer.correct) {
 				label.appendChild(el('span', 'ldae-builder__correct', '✓ ' + i18n.correct));
 			}

@@ -126,6 +126,15 @@ final class LDAE_Settings {
 	/** Setting (1.0.32): colours of exam version messages (array; '' entries = built-in colour). */
 	const EXAM_COLORS = 'exam_rotation_message_colors';
 
+	/** Setting (1.0.41): seconds before the random final exam results screen moves on (0 = never). */
+	const RFE_COUNTDOWN = 'random_final_exam_countdown';
+
+	/** Setting (1.0.41): custom random final exam messages (array; '' entries = built-in message). */
+	const RFE_MESSAGES = 'random_final_exam_messages';
+
+	/** Setting (1.0.41): colours of random final exam messages and the exam card (array; '' entries = built-in colour). */
+	const RFE_COLORS = 'random_final_exam_message_colors';
+
 	/** Setting: remove all plugin data when the plugin is deleted (read by uninstall.php). */
 	const DELETE_DATA = 'delete_data_on_uninstall';
 
@@ -210,9 +219,13 @@ final class LDAE_Settings {
 				'title'       => __( 'Carry-forward quizzes', 'quiz-answers-extender-bulk-import-for-learndash' ),
 				'description' => __( 'For quizzes that require every question of a subset to be answered correctly (for example a 100% rule), without retaking the whole quiz. Turn it on here, then tick "Carry correct answers forward" in the box on each quiz\'s edit screen. The quiz\'s "Display subset of questions" number is the number of correct answers required, and all its questions are the bank. Correct answers are carried forward until the student passes; after a fail the student gets only as many questions as they still need, never one they have already had while unseen questions are left. Pass or fail always comes from LearnDash; real attempts and scores are never changed. Administrators are not restricted (test with a student account).', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
+			'random_final_exam' => array(
+				'title'       => __( 'Random final exam', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Messages and colors of the random final exam. The exam itself is set up in the "Random final exam" box on the Final Exam 1 lesson\'s edit screen (turn it on, choose the Final Exam 2 lesson and tick the exam quizzes).', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
 			'data'          => array(
 				'title'       => __( 'Plugin data', 'quiz-answers-extender-bulk-import-for-learndash' ),
-				'description' => __( 'By default everything you set up is kept when the plugin is deleted, so deleting and re-installing (for example to update it) changes nothing: these settings, each quiz\'s own choices, lesson quiz chains, exam versions, answer explanations and students\' chain and exam progress.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'By default everything you set up is kept when the plugin is deleted, so deleting and re-installing (for example to update it) changes nothing: these settings, each quiz\'s own choices, lesson quiz chains, exam versions, random final exams, answer explanations and students\' chain and exam progress.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			),
 		);
 		return (array) apply_filters( 'ldae_settings_sections', $sections );
@@ -395,6 +408,18 @@ final class LDAE_Settings {
 			self::CARRY_MESSAGES    => self::carry_messages_field(),
 			self::CARRY_COLORS      => self::chain_colors_field( 'carry' ),
 			self::EXAM_COLORS       => self::chain_colors_field( 'exam' ),
+			self::RFE_COUNTDOWN     => array(
+				'section'     => 'random_final_exam',
+				'type'        => 'number',
+				'label'       => __( 'Move on automatically after the result', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'description' => __( 'Seconds before the quiz results screen sends the student on by itself (to Final Exam 2 after a failed Final Exam 1, or to the next lesson after a pass). 0 = never: the student reads the message and clicks its button when ready.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+				'default'     => 0, // No automatic move.
+				'min'         => 0,
+				'max'         => 60,
+				'unit'        => __( 'seconds', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			),
+			self::RFE_MESSAGES      => self::rfe_messages_field(), // 1.0.41.
+			self::RFE_COLORS        => self::chain_colors_field( 'rfe' ),
 			self::DELETE_DATA       => array(
 				'section'     => 'data',
 				'type'        => 'toggle',
@@ -555,6 +580,83 @@ final class LDAE_Settings {
 			'passed_closed'  => 'skip',
 			'fail_wait'      => 'next',   // 1.0.34.
 			'wait'           => 'locked', // 1.0.34.
+		);
+	}
+
+	/**
+	 * Notice style of each random final exam message (1.0.41). 'card' is the exam card
+	 * (heading, border and Start Quiz button).
+	 *
+	 * @return array<string,string> message key => kind.
+	 */
+	private static function rfe_message_kinds() {
+		return array(
+			'slot1_pass'     => 'lesson',
+			'slot1_fail'     => 'next',
+			'slot2_pass'     => 'lesson',
+			'slot2_fail'     => 'retry',
+			'exam_locked'    => 'locked',
+			'pending'        => 'locked',
+			'card_title'     => 'card',
+			'already_passed' => 'lesson',
+			'take_exam_2'    => 'next',
+			'exam_1_first'   => 'info',
+			'exam_1_locked'  => 'locked',
+			'exam_2_first'   => 'locked',
+			'unavailable'    => 'locked',
+			'login'          => 'info',
+			'enroll'         => 'info',
+		);
+	}
+
+	/**
+	 * Definition of the random final exam messages setting (1.0.41), like the exam messages.
+	 * Read with LDAE_Random_Final_Exam::message().
+	 *
+	 * @return array
+	 */
+	private static function rfe_messages_field() {
+		$hint  = __( 'Placeholders: {course}, {exam1} (Final Exam 1 lesson), {exam2} (Final Exam 2 lesson), {attempts} (attempts allowed on Final Exam 2).', 'quiz-answers-extender-bulk-import-for-learndash' );
+		$defs  = array(
+			'slot1_pass'     => array( __( 'Quiz results screen', 'quiz-answers-extender-bulk-import-for-learndash' ), __( 'Final Exam 1 passed', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'slot1_fail'     => array( '', __( 'Final Exam 1 failed (moves to Final Exam 2)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'slot2_pass'     => array( '', __( 'Final Exam 2 passed', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'slot2_fail'     => array( '', __( 'Final Exam 2 failed (retake allowed; also shown above the quiz when the student comes back)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'exam_locked'    => array( '', __( 'Final Exam 2 failed on the last allowed attempt: exam locked (also shown in the lesson)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'pending'        => array( '', __( 'Attempt with essay answers waiting to be graded', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'card_title'     => array( __( 'Exam card in the lesson', 'quiz-answers-extender-bulk-import-for-learndash' ), __( 'Heading above the Start Quiz button (colors: text = heading, background = card, accent = top border, label and button)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'already_passed' => array( __( 'Notices in the exam lessons', 'quiz-answers-extender-bulk-import-for-learndash' ), __( 'Student already passed the final exam', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'take_exam_2'    => array( '', __( 'Final Exam 1 lesson after a fail (points to Final Exam 2)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'exam_1_first'   => array( '', __( 'Final Exam 2 opened before Final Exam 1 was taken', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'exam_1_locked'  => array( '', __( 'Sent back to Final Exam 1 from a later step', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'exam_2_first'   => array( '', __( 'Sent back to Final Exam 2 from a later step (before trying it)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'unavailable'    => array( '', __( 'No exam quiz available (for example all exam quizzes unpublished)', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'login'          => array( '', __( 'Visitor not logged in', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+			'enroll'         => array( '', __( 'Student not enrolled in the course', 'quiz-answers-extender-bulk-import-for-learndash' ) ),
+		);
+		$messages = array();
+		foreach ( $defs as $message_key => $def ) {
+			$messages[ $message_key ] = array(
+				'label'       => $def[1],
+				'placeholder' => class_exists( 'LDAE_Random_Final_Exam' ) ? LDAE_Random_Final_Exam::default_message( $message_key ) : '',
+				'hint'        => $hint,
+				'kind'        => self::message_kind( 'rfe', $message_key ),
+			);
+			if ( '' !== $def[0] ) {
+				$messages[ $message_key ]['heading'] = $def[0];
+			}
+		}
+		return array(
+			'section'     => 'random_final_exam',
+			'type'        => 'messages',
+			'label'       => __( 'Random final exam messages', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'description' => __( 'The messages students see on the quiz results screen and in the two exam lessons, and the exam card heading. Plain text; line breaks are kept. Leave a box empty to show the default message (shown greyed out in the box). Use the color pickers under each message to change its text, background and accent (border, icon and button) colors. Buttons and links are not changed.', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'summary'     => __( 'Edit messages, notices and colors', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'default'     => array(),
+			'maxlength'   => 1000,
+			'chain_type'  => 'rfe',
+			'colors'      => self::RFE_COLORS,
+			'messages'    => $messages,
 		);
 	}
 
@@ -737,6 +839,8 @@ final class LDAE_Settings {
 				return self::EXAM_COLORS; // 1.0.32.
 			case 'carry':
 				return self::CARRY_COLORS; // 1.0.36.
+			case 'rfe':
+				return self::RFE_COLORS; // 1.0.41.
 			default:
 				return self::LESSON_COLORS;
 		}
@@ -775,6 +879,10 @@ final class LDAE_Settings {
 			$carry = self::carry_message_kinds(); // 1.0.36.
 			return isset( $carry[ $message_key ] ) ? $carry[ $message_key ] : 'info';
 		}
+		if ( 'rfe' === $type ) {
+			$rfe = self::rfe_message_kinds(); // 1.0.41.
+			return isset( $rfe[ $message_key ] ) ? $rfe[ $message_key ] : 'info';
+		}
 		$kinds = array(
 			'pass'           => 'lesson',
 			'pass_partial'   => 'skip',
@@ -807,6 +915,8 @@ final class LDAE_Settings {
 				return array( 'text' => '#93370d', 'background' => '#fffaeb', 'accent' => '#dc6803' );
 			case 'info':
 				return array( 'text' => '#1849a9', 'background' => '#eff8ff', 'accent' => '#1570ef' );
+			case 'card':
+				return array( 'text' => '#101828', 'background' => '#ffffff', 'accent' => '#1570ef' ); // Random final exam card (1.0.41).
 		}
 		return array( 'text' => '#101828', 'background' => '#f8fafc', 'accent' => '#475467' );
 	}
@@ -1487,6 +1597,9 @@ final class LDAE_Settings {
 		}
 		if ( 'carry' === $type ) {
 			return array_keys( self::carry_message_kinds() ); // 1.0.36.
+		}
+		if ( 'rfe' === $type ) {
+			return array_keys( self::rfe_message_kinds() ); // 1.0.41.
 		}
 		$keys = array( 'pass', 'pass_partial', 'fail_next', 'fail_last' );
 		return array_merge( $keys, array_map( 'strval', array_keys( self::chain_notice_messages( $type ) ) ) );

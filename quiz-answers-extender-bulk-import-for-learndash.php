@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       Quiz Answers Extender & Bulk Import for LearnDash
- * Description:       Show an explanation for every answer option of LearnDash "Single Choice" questions on the quiz results "View Questions" review, bulk import quiz questions from a CSV file, run conditional quiz chains and rotate exam versions.
- * Version:           1.0.40
+ * Description:       Show an explanation for every answer option of LearnDash "Single Choice" questions on the quiz results "View Questions" review, bulk import quiz questions from a CSV file, run conditional quiz chains, rotate exam versions and run a random final exam.
+ * Version:           1.0.41
  * Requires at least: 5.6
  * Requires PHP:      7.4
  * Author:            Saqib K.
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LDAE_VERSION', '1.0.40' );
+define( 'LDAE_VERSION', '1.0.41' );
 define( 'LDAE_FILE', __FILE__ );
 define( 'LDAE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LDAE_URL', plugin_dir_url( __FILE__ ) );
@@ -80,6 +80,7 @@ require_once LDAE_PATH . 'includes/class-ldae-topic-progression.php';
 require_once LDAE_PATH . 'includes/class-ldae-cross-progression.php';
 require_once LDAE_PATH . 'includes/class-ldae-exam-rotation.php';
 require_once LDAE_PATH . 'includes/class-ldae-carry-forward.php';
+require_once LDAE_PATH . 'includes/class-ldae-random-final-exam.php';
 require_once LDAE_PATH . 'includes/class-ldae-admin-editor.php';
 require_once LDAE_PATH . 'includes/class-ldae-frontend.php';
 require_once LDAE_PATH . 'includes/class-ldae-importer.php';
@@ -112,6 +113,7 @@ function ldae_bootstrap() {
 	LDAE_Cross_Progression::init();
 	LDAE_Exam_Rotation::init();
 	LDAE_Carry_Forward::init();
+	LDAE_Random_Final_Exam::init();
 	LDAE_Admin_Editor::init();
 	LDAE_Frontend::init();
 	LDAE_Importer::init();

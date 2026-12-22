@@ -81,7 +81,7 @@ final class LDAE_Admin_Editor {
 				echo '<label for="' . esc_attr( $id ) . '"><strong>' . esc_html(
 					/* translators: %d: answer number */
 					sprintf( __( 'Answer %d', 'quiz-answers-extender-bulk-import-for-learndash' ), $n + 1 )
-				) . ':</strong> ' . esc_html( '' !== $answer['text'] ? $answer['text'] : '—' );
+				) . ':</strong> ' . esc_html( '' !== $answer['text'] ? $answer['text'] : '-' );
 				if ( $answer['correct'] ) {
 					echo ' <span class="ldae-fallback__correct">&#10003; ' . esc_html__( 'correct', 'quiz-answers-extender-bulk-import-for-learndash' ) . '</span>';
 				}

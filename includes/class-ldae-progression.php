@@ -757,6 +757,7 @@ final class LDAE_Progression {
 			'cross'  => LDAE_Settings::CROSS_MESSAGES,
 			'exam'   => LDAE_Settings::EXAM_MESSAGES, // Exam versions (1.0.32).
 			'carry'  => LDAE_Settings::CARRY_MESSAGES, // Carry-forward quizzes (1.0.36).
+			'rfe'    => LDAE_Settings::RFE_MESSAGES, // Random final exam (1.0.41).
 		);
 		$stored = isset( $keys[ $type ] ) ? LDAE_Settings::get( $keys[ $type ] ) : array();
 		$custom = ( is_array( $stored ) && isset( $stored[ $which ] ) && is_scalar( $stored[ $which ] ) ) ? trim( (string) $stored[ $which ] ) : '';
@@ -2157,6 +2158,18 @@ final class LDAE_Progression {
 			'exam_retake_after_pass'           => __( 'Ignored: attempt after the exam was passed (retakes closed)', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'exam_reset_by_admin'              => __( 'Exam reset by an administrator', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'exam_attempt_too_early'           => __( 'Ignored: submitted during the waiting period after a failed attempt', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_slot1_assigned'               => __( 'Random final exam: Final Exam 1 quiz chosen at random', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_slot2_assigned'               => __( 'Random final exam: Final Exam 2 quiz chosen at random', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_slot1_pass'                   => __( 'Random final exam: Final Exam 1 passed', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_slot1_fail'                   => __( 'Random final exam: Final Exam 1 failed, Final Exam 2 opened', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_slot2_pass'                   => __( 'Random final exam: Final Exam 2 passed', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_slot2_fail'                   => __( 'Random final exam: Final Exam 2 failed (can retake)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_slot2_locked'                 => __( 'Random final exam: Final Exam 2 failed on the last allowed attempt: exam locked', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_attempt_pending'              => __( 'Random final exam: attempt waiting for essay grading (not counted yet)', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_attempt_ignored'              => __( 'Ignored: not the student\'s open random final exam', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_lesson_completed'             => __( 'Random final exam: exam lesson completed', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_lesson_not_completed'         => __( 'Random final exam: exam lesson could NOT be completed by LearnDash', 'quiz-answers-extender-bulk-import-for-learndash' ),
+			'rfe_reset_by_admin'               => __( 'Random final exam reset by an administrator', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_round_started'              => __( 'Carry-forward quiz: new round of unseen questions chosen', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_round_reused'               => __( 'Carry-forward quiz: new round chosen; every question seen, so questions answered incorrectly before came back', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			'carry_round_trimmed'              => __( 'Carry-forward quiz: saved round had more questions than still needed, so it was trimmed', 'quiz-answers-extender-bulk-import-for-learndash' ),

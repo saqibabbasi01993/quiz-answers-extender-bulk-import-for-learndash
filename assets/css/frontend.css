@@ -256,7 +256,7 @@
  * The heading and note hide once LearnDash hides its start screen (.wpProQuiz_text). */
 .ldae-rfe__card {
 	box-sizing: border-box;
-	margin: 32px 0 24px;
+	margin: 32px 0 120px; /* 1.0.43: keeps the lesson buttons below well away from the quiz's own buttons. */
 	padding: 28px 28px 24px;
 	border: 1px solid #d0d5dd;
 	border-top: 4px solid var(--ldae-rfe-accent, #1570ef);
@@ -319,6 +319,17 @@
 	.ldae-rfe__card input[name="startQuiz"] { transition: none; }
 }
 @media (max-width: 480px) {
-	.ldae-rfe__card { padding: 22px 16px 18px; }
+	.ldae-rfe__card { margin-bottom: 80px; padding: 22px 16px 18px; }
 	.ldae-rfe__card input[name="startQuiz"] { width: 100%; min-width: 0; }
+}
+
+/* "Previous Lesson" and "Next Lesson" while an exam is being taken (1.0.43, random-final-exam.js). */
+a.ldae-nav-locked,
+a.ldae-nav-locked:hover,
+a.ldae-nav-locked:focus {
+	opacity: 0.35 !important;
+	filter: grayscale(1);
+	cursor: not-allowed !important;
+	text-decoration: none !important;
+	box-shadow: none !important;
 }

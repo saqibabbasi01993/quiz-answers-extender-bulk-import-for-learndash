@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Quiz Answers Extender & Bulk Import for LearnDash
  * Description:       Show an explanation for every answer option of LearnDash "Single Choice" questions on the quiz results "View Questions" review, bulk import quiz questions from a CSV file, run conditional quiz chains, rotate exam versions and run a random final exam.
- * Version:           1.0.42
+ * Version:           1.0.43
  * Requires at least: 5.6
  * Requires PHP:      7.4
  * Author:            Saqib K.
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LDAE_VERSION', '1.0.42' );
+define( 'LDAE_VERSION', '1.0.43' );
 define( 'LDAE_FILE', __FILE__ );
 define( 'LDAE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LDAE_URL', plugin_dir_url( __FILE__ ) );

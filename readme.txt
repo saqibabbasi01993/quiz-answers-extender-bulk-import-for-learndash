@@ -4,7 +4,7 @@ Tags: learndash, quiz, explanation, csv import, lms
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.42
+Stable tag: 1.0.43
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -249,9 +249,10 @@ The exam works only in the course named at the top of the box. If LearnDash's sh
 * Final Exam 1: one quiz of the pool at random, saved so a refresh never changes it. One attempt. Pass: both exam lessons are completed. Fail: Final Exam 1 is completed anyway, so Final Exam 2 opens. The results screen shows a button to the next step.
 * Final Exam 2 (only after a failed Final Exam 1): a different quiz at random. Pass: the lesson is completed. Fail: "You didn't pass this exam, so you cannot go ahead." The same quiz can be retaken until passed, or until the allowed attempts are used, when the exam locks until you reset the student. Steps after Final Exam 2 stay locked until the exam is passed.
 * Mark Complete, Restart Quiz and Continue are hidden on the exam lessons, and exam quiz pages send students to their exam lesson. Administrators are never assigned a quiz; test with a student account.
+* While an exam is being taken, LearnDash's "Previous Lesson" and "Next Lesson" buttons are disabled, so students can't leave the exam by mistake. They work again when the results are shown.
 * Messages, notices and the exam card heading, with their colors, are edited in LearnDash LMS > Quiz Answers Extender > Random final exam (placeholders {course}, {exam1}, {exam2}, {attempts}), which also has "Move on automatically after the result" (seconds, default 0 = never).
 
-To give a student new exams, reset their LearnDash progress for the two exam lessons and tick "Reset" in the "Random final exam" table on their profile. Filters: `ldae_random_final_exam_pick`, `ldae_random_final_exam_attempts`, `ldae_random_final_exam_message`, `ldae_random_final_exam_next_url`, `ldae_random_final_exam_countdown`, `ldae_random_final_exam_lock_following`, `ldae_random_final_exam_quiz_shortcode`, `ldae_random_final_exam_auto_insert`, `ldae_random_final_exam_configs` and `ldae_random_final_exam_config` (set up an exam in code).
+To give a student new exams, reset their LearnDash progress for the two exam lessons and tick "Reset" in the "Random final exam" table on their profile. Filters: `ldae_random_final_exam_pick`, `ldae_random_final_exam_attempts`, `ldae_random_final_exam_message`, `ldae_random_final_exam_next_url`, `ldae_random_final_exam_countdown`, `ldae_random_final_exam_lock_following`, `ldae_random_final_exam_lock_navigation`, `ldae_random_final_exam_quiz_shortcode`, `ldae_random_final_exam_auto_insert`, `ldae_random_final_exam_configs` and `ldae_random_final_exam_config` (set up an exam in code).
 
 = How do carry-forward quizzes work? =
 
@@ -278,6 +279,12 @@ To remove everything for good, switch on "Delete all plugin data when the plugin
 Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers "Replace current with uploaded" - choose it. The plugin is replaced in place and nothing runs on removal.
 
 == Changelog ==
+
+= 1.0.43 (December 23, 2026) =
+* Random final exam: LearnDash's "Previous Lesson" and "Next Lesson" buttons (below the lesson and in the Focus Mode header) are disabled and greyed out as soon as the student clicks "Start Quiz", so nobody leaves the exam by mistake. They work again when the results are shown, or if the quiz did not start.
+* Random final exam: more space between the exam and the lesson buttons below it, on both exam lessons.
+* New filter: `ldae_random_final_exam_lock_navigation` (return false to keep the buttons active during the exam).
+* Other lessons, explanations, quiz chains, exam versions, carry-forward quizzes, students' progress and LearnDash attempts and scores are not changed.
 
 = 1.0.42 (December 22, 2026) =
 * Fixed: Random final exam showed "Please enroll in this course to take this exam." to enrolled students, with a button to another course (for example an old draft), when the exam lesson was in more than one course. The exam now uses the course being edited, not the lesson's first course.
@@ -478,6 +485,9 @@ Go to Plugins > Add New > Upload Plugin and upload the new zip. WordPress offers
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.0.43 =
+Random final exam: the "Previous Lesson" and "Next Lesson" buttons are disabled while a student is taking the exam, with more space below the exam. No settings to change; clear your site and CDN cache after updating.
 
 = 1.0.42 =
 Fixes the Random final exam asking enrolled students to enroll when the exam lesson is in several courses. The exam now works only in the courses where you turn it on. Check the course named in the "Random final exam" box after updating.

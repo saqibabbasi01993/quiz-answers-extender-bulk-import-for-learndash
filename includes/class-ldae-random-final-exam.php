@@ -27,6 +27,9 @@
  * with "Attempts allowed on Final Exam 2" set, until those attempts are used: then it locks),
  * and every lesson, topic and quiz after Final Exam 2 redirects back to it.
  *
+ * While an exam is being taken, LearnDash's "Previous Lesson" and "Next Lesson" buttons are disabled
+ * (1.0.43, enqueue_nav_lock()): from "Start Quiz" until the results are shown.
+ *
  * Pass or fail always comes from LearnDash (the quiz's passing score). LearnDash's own attempts,
  * scores and statistics are never changed. Administrators (and LearnDash admins) bypass all of
  * it through `ldae_progression_bypass_user`.
@@ -1276,6 +1279,50 @@ class LDAE_Random_Final_Exam {
 					'countdown' => __( 'Moving on in %d seconds...', 'quiz-answers-extender-bulk-import-for-learndash' ),
 					'stopped'   => __( 'Automatic move stopped. Continue when you are ready.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 				),
+			)
+		);
+		self::enqueue_nav_lock( $c, $slot );
+	}
+
+	/**
+	 * The script that disables LearnDash's "Previous Lesson" and "Next Lesson" buttons while the exam
+	 * is being taken (1.0.43): from the click on "Start Quiz" until the results are shown. It only
+	 * changes the page in the student's browser; what a student may open is still decided by gate().
+	 *
+	 * @param array $c    Config.
+	 * @param int   $slot 1 or 2.
+	 */
+	private static function enqueue_nav_lock( array $c, $slot ) {
+		if ( ! apply_filters( 'ldae_random_final_exam_lock_navigation', true, $c['course'], $slot ) ) {
+			return;
+		}
+		// The lessons before and after this one, for themes with their own button markup.
+		$urls    = array();
+		$lessons = self::course_lessons( $c['course'] );
+		$index   = array_search( (int) self::lesson_of_slot( $c, $slot ), $lessons, true );
+		if ( false !== $index ) {
+			foreach ( array( $index - 1, $index + 1 ) as $i ) {
+				if ( isset( $lessons[ $i ] ) ) {
+					$urls[] = (string) LDAE_Progression::step_url( $lessons[ $i ], $c['course'] );
+				}
+			}
+		}
+		// LearnDash 3.0 theme (page and Focus Mode header), then its newer "modern" templates.
+		$selectors = array(
+			'.ld-content-actions .ld-content-action a.ld-button',
+			'.learndash-wrapper a.ld-button:has(.ld-icon-arrow-left)',
+			'.learndash-wrapper a.ld-button:has(.ld-icon-arrow-right)',
+			'a.ld-navigation__previous-link',
+			'a.ld-navigation__next-link',
+		);
+		wp_enqueue_script( 'ldae-random-final-exam', LDAE_URL . 'assets/js/random-final-exam.js', array( 'jquery' ), ldae_asset_version( 'assets/js/random-final-exam.js' ), true );
+		wp_localize_script(
+			'ldae-random-final-exam',
+			'LDAE_Exam_Nav',
+			array(
+				'selectors' => implode( ', ', $selectors ),
+				'urls'      => array_values( array_filter( $urls ) ),
+				'title'     => __( 'Finish your exam first.', 'quiz-answers-extender-bulk-import-for-learndash' ),
 			)
 		);
 	}
